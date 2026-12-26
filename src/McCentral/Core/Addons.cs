@@ -152,7 +152,7 @@ public static class Addons
 
     /// <summary>Copies a jar into the server after checking it is the right kind for it.</summary>
     public static string AddFile(Store store, Server server, string path, string? fileName = null,
-        AddonSource source = AddonSource.Manual, string id = "", string versionId = "")
+        AddonSource source = AddonSource.Manual, string id = "", string versionId = "", bool dev = false)
     {
         Validate(path, server.Software);
         var name = Path.GetFileName(fileName ?? path);
@@ -167,10 +167,58 @@ public static class Addons
             File.Delete(Path.Combine(folder, old.File));
             server.Addons.Remove(old);
         }
+        // A rebuilt jar keeps the link it had.
+        var previous = source == AddonSource.Manual ? server.Addons.FirstOrDefault(a => a.File == name && a.Source == source) : null;
+        var project = previous?.ProjectDir is { Length: > 0 } linked ? linked : dev ? FindProject(path) : "";
         server.Addons.RemoveAll(a => a.File == name);
-        server.Addons.Add(new Addon { File = name, Source = source, Id = id, VersionId = versionId });
+        server.Addons.Add(new Addon
+        {
+            File = name, Source = source, Id = id, VersionId = versionId,
+            Dev = dev || previous?.Dev == true, ProjectDir = project,
+        });
         store.Save();
         return name;
+    }
+
+    public const string DevGroup = "Desarrollo";
+
+    /// <summary>Source folder a built jar came from: the nearest Gradle root or repository, else the outermost Maven one.</summary>
+    public static string FindProject(string jar)
+    {
+        var fallback = "";
+        for (var dir = new FileInfo(Path.GetFullPath(jar)).Directory; dir is not null; dir = dir.Parent)
+        {
+            bool Has(string name) => Path.Exists(Path.Combine(dir.FullName, name));
+            if (Has("settings.gradle.kts") || Has("settings.gradle") || Has(".git")) return dir.FullName;
+            if (Has("pom.xml") || Has("build.gradle.kts") || Has("build.gradle")) fallback = dir.FullName;
+        }
+        return fallback;
+    }
+
+    /// <summary>Marks an installed jar as your own and links its source folder; an empty folder undoes it.</summary>
+    public static void Link(Store store, Server server, string file, string folder)
+    {
+        if (!Installed(store, server).Contains(file)) throw new InvalidOperationException($"No está instalado: {file}");
+        if (folder.Length > 0 && !Directory.Exists(folder)) throw new InvalidOperationException($"No existe la carpeta {folder}");
+        var addon = server.Addons.FirstOrDefault(a => a.File == file);
+        if (addon is null) server.Addons.Add(addon = new Addon { File = file, Source = AddonSource.Manual });
+        addon.Dev = folder.Length > 0;
+        addon.ProjectDir = folder.Length > 0 ? Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder)) : "";
+        store.Save();
+    }
+
+    /// <summary>What an installed jar can be listed first by: development, its workspace, its project and its source.</summary>
+    public static List<string> Groups(Addon? addon)
+    {
+        List<string> groups = [];
+        if (addon?.Dev == true) groups.Add(DevGroup);
+        if (addon?.ProjectDir is { Length: > 0 } dir)
+        {
+            if (Path.GetFileName(Path.GetDirectoryName(dir)) is { Length: > 0 } workspace) groups.Add(workspace);
+            groups.Add(Path.GetFileName(dir));
+        }
+        groups.Add((addon?.Source ?? AddonSource.Manual).ToString());
+        return groups;
     }
 
     public static void Validate(string jar, Software software)

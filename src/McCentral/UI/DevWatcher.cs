@@ -43,7 +43,8 @@ public class DevWatcher(MainWindow window)
         {
             if (restart) await process.Stop();
             while (restart && process.State != ServerState.Stopped) await Task.Delay(100);
-            var name = Addons.AddFile(window.Store, server, jar);
+            var name = Addons.AddFile(window.Store, server, jar, dev: true);
+            window.NotifyAddons();
             process.Note(process.State == ServerState.Stopped ? $"McCentral: {name} actualizado." : $"McCentral: {name} actualizado, reinicia para cargarlo.");
         }
         catch (Exception e) { process.Note($"McCentral: no se pudo copiar {Path.GetFileName(jar)}: {e.Message}"); }

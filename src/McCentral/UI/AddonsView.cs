@@ -14,6 +14,7 @@ namespace McCentral.UI;
 /// <summary>Plugins tab (mods on Fabric and NeoForge).</summary>
 public class AddonsView : DockPanel
 {
+    readonly MainWindow window;
     readonly Store store;
     readonly Server server;
     readonly ServerProcess process;
@@ -26,6 +27,7 @@ public class AddonsView : DockPanel
 
     public AddonsView(MainWindow window, Server server)
     {
+        this.window = window;
         store = window.Store;
         this.server = server;
         process = window.ProcessOf(server);
@@ -72,6 +74,10 @@ public class AddonsView : DockPanel
         status.IsVisible = false;
         status.PropertyChanged += (_, e) => { if (e.Property == TextBlock.TextProperty) status.IsVisible = !string.IsNullOrEmpty(status.Text); };
         Select(tabs[0], ShowInstalled);
+
+        void Redraw() { if (tabs[0].Classes.Contains("selected")) ShowInstalled(); }
+        AttachedToVisualTree += (_, _) => { window.AddonsChanged += Redraw; Redraw(); };
+        DetachedFromVisualTree += (_, _) => window.AddonsChanged -= Redraw;
     }
 
     static Control? Logo(string source, double size = 16) => source switch
@@ -132,20 +138,48 @@ public class AddonsView : DockPanel
         var files = Addons.Installed(store, server);
         if (files.Count == 0) results.Children.Add(Kit.Text(Addons.UsesMods(server.Software) ? "No hay mods instalados" : "No hay plugins instalados", "muted"));
         var folder = Kit.IconButton(Icons.Folder, "Abrir carpeta", () => MainWindow.Explore(Addons.Folder(store, server)));
-        folder.Margin = new Thickness(8, 0, 0, 0);
         // The right margin matches the list's, so the button sits right above the delete buttons.
         var find = Debounced(Addons.UsesMods(server.Software) ? "Buscar en mis mods" : "Buscar en mis plugins", text => { filter = text; Filter(); });
         find.Text = filter;
-        var bar = Kit.Split(find, folder);
+        var records = files.ToDictionary(f => f, f => server.Addons.FirstOrDefault(a => a.File == f));
+        var first = store.Data.Settings.AddonsFirst;
+        var choices = records.Values.SelectMany(Addons.Groups).Prepend(Addons.DevGroup).Append(first).Distinct().ToList();
+        var order = Kit.Named(new ComboBox { ItemsSource = choices, SelectedItem = first }, "Mostrar primero");
+        order.VerticalAlignment = VerticalAlignment.Stretch;
+        order.SelectionChanged += (_, _) =>
+        {
+            if (order.SelectedItem is not string picked || picked == store.Data.Settings.AddonsFirst) return;
+            store.Data.Settings.AddonsFirst = picked;
+            store.Save();
+            Dispatcher.UIThread.Post(ShowInstalled); // Not while the box that raised this is being replaced.
+        };
+        var right = Kit.Row(8, Kit.Text("Primero", "muted"), order, folder);
+        right.Margin = new Thickness(8, 0, 0, 0);
+        var bar = Kit.Split(find, right);
         bar.Margin = new Thickness(0, 0, 31, 0);
         toolbar.Content = bar;
 
-        foreach (var file in files)
+        // The chosen group goes first, then whatever else is in development, then the rest.
+        string Section(string file) => Addons.Groups(records[file]) is var groups && groups.Contains(first) ? first
+            : groups.Contains(Addons.DevGroup) ? Addons.DevGroup : "Otros";
+        var sections = files.GroupBy(Section).OrderBy(g => g.Key == first ? 0 : g.Key == Addons.DevGroup ? 1 : 2).ToList();
+        var titled = sections.Any(g => g.Key != "Otros");
+        StackPanel list = null!;
+        foreach (var (title, file) in sections.SelectMany(g => g.Select(f => (g.Key, f))))
         {
+            if (list?.Tag as string != title)
+            {
+                list = new StackPanel { Spacing = 8, Tag = title };
+                if (titled) list.Children.Add(Kit.Text(title, "heading"));
+                results.Children.Add(list);
+            }
             var disabled = file.EndsWith(".disabled");
-            var addon = server.Addons.FirstOrDefault(a => a.File == file);
+            var addon = records[file];
             var source = addon?.Source.ToString() ?? "Manual";
-            var origin = Kit.Row(6, Kit.Text(disabled ? $"{source}  ·  Desactivado" : source, "muted"));
+            var label = addon?.Dev == true ? $"{source} - {Addons.DevGroup}" : source;
+            if (addon?.ProjectDir is { Length: > 0 } linked)
+                label += Directory.Exists(linked) ? $"  ·  {Path.GetFileName(linked)}" : "  ·  Carpeta no encontrada";
+            var origin = Kit.Row(6, Kit.Text(disabled ? $"{label}  ·  Desactivado" : label, "muted"));
             if (Logo(source, 12) is { } mark) origin.Children.Insert(0, mark);
             var name = Kit.Column(2, Kit.Text(disabled ? file[..^".disabled".Length] : file), origin);
             name.VerticalAlignment = VerticalAlignment.Center;
@@ -162,6 +196,12 @@ public class AddonsView : DockPanel
                 actions.Children.Add(update);
                 CheckUpdate(addon, update);
             }
+            if (addon?.ProjectDir is { Length: > 0 } dir && Directory.Exists(dir))
+            {
+                actions.Children.Add(Kit.IconButton(Icons.Folder, "Abrir carpeta del proyecto", () => MainWindow.Explore(dir)));
+                actions.Children.Add(window.ClaudeButton(dir));
+            }
+            if (source == "Manual" || addon?.Dev == true) actions.Children.Add(LinkButton(file, addon));
             actions.Children.Add(Kit.Button(disabled ? Icons.Play : Icons.Disable, disabled ? "Activar" : "Desactivar",
                 () => Change(() => Addons.SetEnabled(store, server, file, disabled))));
             var delete = Kit.IconButton(Icons.Trash, "Eliminar permanentemente", () => { }, "danger");
@@ -185,15 +225,44 @@ public class AddonsView : DockPanel
             row.Children.AddRange([frame, actions, name]);
             var card = Card(row);
             card.Tag = file;
-            results.Children.Add(card);
+            list.Children.Add(card);
         }
         Filter();
     }
 
     void Filter()
     {
-        foreach (var card in results.Children)
-            if (card.Tag is string file) card.IsVisible = file.Contains(filter, StringComparison.OrdinalIgnoreCase);
+        foreach (var section in results.Children.OfType<StackPanel>())
+        {
+            var cards = section.Children.OfType<Border>().ToList();
+            foreach (var card in cards) card.IsVisible = ((string)card.Tag!).Contains(filter, StringComparison.OrdinalIgnoreCase);
+            section.IsVisible = cards.Any(c => c.IsVisible);
+        }
+    }
+
+    /// <summary>Links a jar to its source folder, or changes or removes that link.</summary>
+    Button LinkButton(string file, Addon? addon)
+    {
+        if (addon?.Dev != true) return Kit.IconButton(Icons.Link, "Vincular a un proyecto", () => PickProject(file, ""));
+        var button = Kit.IconButton(Icons.Link, "Proyecto vinculado", () => { });
+        var change = new MenuItem { Header = "Cambiar carpeta" };
+        change.Click += (_, _) => PickProject(file, addon.ProjectDir);
+        var unlink = new MenuItem { Header = $"Quitar de {Addons.DevGroup}" };
+        unlink.Click += (_, _) => Change(() => Addons.Link(store, server, file, ""));
+        button.Flyout = new MenuFlyout { Items = { change, unlink } };
+        return button;
+    }
+
+    async void PickProject(string file, string current)
+    {
+        var storage = TopLevel.GetTopLevel(this)!.StorageProvider;
+        var start = Directory.Exists(current) ? current
+            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "IdeaProjects");
+        var picked = await storage.OpenFolderPickerAsync(new FolderPickerOpenOptions
+        {
+            SuggestedStartLocation = await storage.TryGetFolderFromPathAsync(start),
+        });
+        if (picked.FirstOrDefault()?.TryGetLocalPath() is { } folder) Change(() => Addons.Link(store, server, file, folder));
     }
 
     async void LoadInstalledIcon(Image target, Control placeholder, string file)

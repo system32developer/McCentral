@@ -43,7 +43,9 @@ public static class Mcp
             [Project, Server, ("source", "string", "Modrinth, Spigot, GitHub or Url"),
              ("id", "string", "Id from search_addons (Modrinth also takes the slug), GitHub repository or release URL, or direct .jar URL"),
              ("file", "string", "GitHub only: which .jar, when the release has several"), ("restart", "boolean", "Restart (or start) so it loads")]),
-        new("list_addons", "List the plugins or mods installed in a server.", Target, [Project, Server]),
+        new("list_addons", "List the plugins or mods installed in a server. The ones in development show their project folder.", Target, [Project, Server]),
+        new("link_project", "Mark an installed plugin or mod as in development and link it to its source folder. Empty path undoes it.", ["project", "server", "file", "path"],
+            [Project, Server, ("file", "string", "File name as list_addons gives it"), ("path", "string", "Absolute path of the project folder")]),
         new("watch_build", "Copy the newest jar matching a path into the server each time it is rebuilt. Empty path turns it off.", ["project", "server", "path"],
             [Project, Server, ("path", "string", @"Pattern such as C:\code\MyPlugin\build\libs\*.jar"), ("restart", "boolean", "Restart the server after copying")]),
     ];

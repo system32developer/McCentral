@@ -426,6 +426,10 @@ public class MainWindow : Window
         returnFocus?.Focus(NavigationMethod.Tab);
     }
 
+    /// <summary>Installed plugins changed from outside their tab.</summary>
+    public event Action? AddonsChanged;
+    public void NotifyAddons() => AddonsChanged?.Invoke();
+
     public Button ClaudeButton(string folder)
     {
         var button = Kit.IconButton(Icons.Folder, "Abrir Claude aquí", () =>

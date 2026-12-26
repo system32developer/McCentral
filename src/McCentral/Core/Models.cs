@@ -32,6 +32,9 @@ public class Addon
     public AddonSource Source { get; set; }
     public string Id { get; set; } = "";
     public string VersionId { get; set; } = "";
+    /// <summary>A plugin or mod of your own, optionally linked to its source folder.</summary>
+    public bool Dev { get; set; }
+    public string ProjectDir { get; set; } = "";
 }
 
 public class Setup
@@ -54,6 +57,8 @@ public class Settings
 {
     public bool CloseToTray { get; set; } = true;
     public bool StartMinimized { get; set; }
+    /// <summary>Which installed plugins are listed first.</summary>
+    public string AddonsFirst { get; set; } = Core.Addons.DevGroup;
 }
 
 public class Project

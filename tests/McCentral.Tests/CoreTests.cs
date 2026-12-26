@@ -228,6 +228,30 @@ public class CoreTests
     }
 
     [Fact]
+    public void A_built_jar_is_linked_to_its_project_and_stays_linked()
+    {
+        var store = NewStore();
+        var server = store.AddServer(store.AddProject("p"), "a", Software.Paper, "1.21.8", 2048);
+        var root = Path.Combine(Directory.CreateTempSubdirectory("MistiRP").FullName, "MistiVehicles");
+        var libs = Directory.CreateDirectory(Path.Combine(root, "plugin", "build", "libs")).FullName;
+        File.WriteAllText(Path.Combine(root, "settings.gradle.kts"), "");
+        File.WriteAllText(Path.Combine(root, "plugin", "build.gradle.kts"), "");
+        var jar = Path.Combine(libs, "a.jar");
+        File.Copy(Jar("plugin.yml"), jar);
+
+        Addons.AddFile(store, server, jar, dev: true);
+        Addons.AddFile(store, server, jar);
+        var addon = server.Addons.Single();
+        Assert.True(addon.Dev);
+        Assert.Equal(root, addon.ProjectDir);
+        Assert.Contains("MistiVehicles", Addons.Groups(addon));
+
+        Addons.Link(store, server, "a.jar", "");
+        Assert.Equal(["Manual"], Addons.Groups(server.Addons.Single()));
+        Assert.Throws<InvalidOperationException>(() => Addons.Link(store, server, "other.jar", root));
+    }
+
+    [Fact]
     public void Mod_search_filters_by_loader_version_and_server_side()
     {
         var url = Uri.UnescapeDataString(Addons.SearchUrl(Software.NeoForge, "1.21.1", "map"));

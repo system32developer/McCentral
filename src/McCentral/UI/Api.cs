@@ -44,7 +44,7 @@ public class Api(MainWindow window)
                 process.Line -= Collect;
                 lock (printed) return printed.Count > 0 ? string.Join('\n', printed) : "(sin respuesta en la consola)";
             case "install_jar":
-                return await Install(process, Flag("restart"), () => Task.FromResult(Addons.AddFile(Store, server, Text("path"))));
+                return await Install(process, Flag("restart"), () => Task.FromResult(Addons.AddFile(Store, server, Text("path"), dev: true)));
             case "search_addons":
                 var hits = await Addons.Search(Source(server, Text("source")), server, Text("query"));
                 return hits.Count == 0 ? "Sin resultados" : string.Join('\n', hits.Take(15).Select(h =>
@@ -53,7 +53,12 @@ public class Api(MainWindow window)
                 return await Install(process, Flag("restart"), () => Download(server, Text("source"), Text("id"), Text("file")));
             case "list_addons":
                 var files = Addons.Installed(Store, server);
-                return files.Count > 0 ? string.Join('\n', files) : "No hay ninguno instalado.";
+                return files.Count > 0 ? string.Join('\n', files.Select(f => server.Addons.FirstOrDefault(a => a.File == f) is { Dev: true } a
+                    ? $"{f} | {Addons.DevGroup} | {a.ProjectDir}" : f)) : "No hay ninguno instalado.";
+            case "link_project":
+                Addons.Link(Store, server, Text("file"), Text("path"));
+                window.NotifyAddons();
+                return Text("path").Length > 0 ? $"{Text("file")} vinculado a {Text("path")}" : $"{Text("file")} ya no es de desarrollo.";
             case "watch_build":
                 server.WatchPath = Text("path");
                 server.WatchRestart = Flag("restart");
@@ -65,7 +70,7 @@ public class Api(MainWindow window)
     }
 
     /// <summary>Adds jars, stopping the server around it when a restart was asked for.</summary>
-    static async Task<string> Install(ServerProcess process, bool restart, Func<Task<string>> add)
+    async Task<string> Install(ServerProcess process, bool restart, Func<Task<string>> add)
     {
         var running = process.State != ServerState.Stopped;
         if (restart && running)
@@ -74,7 +79,7 @@ public class Api(MainWindow window)
             while (process.State != ServerState.Stopped) await Task.Delay(100);
         }
         string added;
-        try { added = await add(); }
+        try { added = await add(); window.NotifyAddons(); }
         catch
         {
             if (restart && running) _ = process.Start(); // Nothing changed: leave it as it was.
