@@ -22,6 +22,7 @@ public class AddonsView : DockPanel
     readonly TextBlock status = Kit.Status();
     readonly List<Button> tabs = [];
     int request;
+    string filter = "";
 
     public AddonsView(MainWindow window, Server server)
     {
@@ -67,6 +68,9 @@ public class AddonsView : DockPanel
             foreach (var file in e.DataTransfer.TryGetFiles() ?? [])
                 if (file.TryGetLocalPath() is { } path) AddLocal(path);
         });
+        // An empty status line takes no room.
+        status.IsVisible = false;
+        status.PropertyChanged += (_, e) => { if (e.Property == TextBlock.TextProperty) status.IsVisible = !string.IsNullOrEmpty(status.Text); };
         Select(tabs[0], ShowInstalled);
     }
 
@@ -97,15 +101,15 @@ public class AddonsView : DockPanel
         return card;
     }
 
-    /// <summary>Runs an install and reports the outcome in the status line.</summary>
-    async Task Run(string doing, Func<Task> work, Button? button = null)
+    /// <summary>Runs an install and reports failures in the status line.</summary>
+    async Task Run(Func<Task> work, Button? button = null)
     {
+        // The disabled button is the progress indicator; only problems are written out.
         if (button is not null) button.IsEnabled = false;
-        status.Text = doing;
+        status.Text = "";
         try
         {
             await work();
-            status.Text = process.State == ServerState.Stopped ? "Listo" : "Listo. Reinicia el servidor para cargarlo.";
         }
         catch (IOException) when (process.State != ServerState.Stopped) { status.Text = "El archivo está en uso. Apaga el servidor e inténtalo otra vez."; }
         catch (Exception e) { status.Text = e.Message; }
@@ -127,7 +131,14 @@ public class AddonsView : DockPanel
         results.Children.Clear();
         var files = Addons.Installed(store, server);
         if (files.Count == 0) results.Children.Add(Kit.Text(Addons.UsesMods(server.Software) ? "No hay mods instalados" : "No hay plugins instalados", "muted"));
-        toolbar.Content = Kit.Row(8, Kit.IconButton(Icons.Folder, "Abrir carpeta", () => MainWindow.Explore(Addons.Folder(store, server))));
+        var folder = Kit.IconButton(Icons.Folder, "Abrir carpeta", () => MainWindow.Explore(Addons.Folder(store, server)));
+        folder.Margin = new Thickness(8, 0, 0, 0);
+        // The right margin matches the list's, so the button sits right above the delete buttons.
+        var find = Debounced(Addons.UsesMods(server.Software) ? "Buscar en mis mods" : "Buscar en mis plugins", text => { filter = text; Filter(); });
+        find.Text = filter;
+        var bar = Kit.Split(find, folder);
+        bar.Margin = new Thickness(0, 0, 31, 0);
+        toolbar.Content = bar;
 
         foreach (var file in files)
         {
@@ -145,7 +156,7 @@ public class AddonsView : DockPanel
                 update.IsVisible = false;
                 update.Click += async (_, _) =>
                 {
-                    await Run("Actualizando...", () => Addons.Install(store, server, addon.Source, addon.Id), update);
+                    await Run(() => Addons.Install(store, server, addon.Source, addon.Id), update);
                     ShowInstalled();
                 };
                 actions.Children.Add(update);
@@ -172,8 +183,17 @@ public class AddonsView : DockPanel
             DockPanel.SetDock(frame, Dock.Left);
             DockPanel.SetDock(actions, Dock.Right);
             row.Children.AddRange([frame, actions, name]);
-            results.Children.Add(Card(row));
+            var card = Card(row);
+            card.Tag = file;
+            results.Children.Add(card);
         }
+        Filter();
+    }
+
+    void Filter()
+    {
+        foreach (var card in results.Children)
+            if (card.Tag is string file) card.IsVisible = file.Contains(filter, StringComparison.OrdinalIgnoreCase);
     }
 
     async void LoadInstalledIcon(Image target, Control placeholder, string file)
@@ -205,7 +225,7 @@ public class AddonsView : DockPanel
         async void Search(string query)
         {
             var current = ++request;
-            status.Text = "Buscando...";
+            status.Text = "";
             try
             {
                 var hits = await Addons.Search(source, server, query);
@@ -239,7 +259,7 @@ public class AddonsView : DockPanel
             install.IsEnabled = !installed;
             install.Click += async (_, _) =>
             {
-                await Run($"Instalando {hit.Title}...", () => Addons.Install(store, server, hit.Source, hit.Id), install);
+                await Run(() => Addons.Install(store, server, hit.Source, hit.Id), install);
                 install.IsEnabled = !server.Addons.Any(a => a.Source == hit.Source && a.Id == hit.Id);
             };
             actions.Children.Add(install);
@@ -270,7 +290,6 @@ public class AddonsView : DockPanel
             results.Children.Clear();
             status.Text = "";
             if (url.Length == 0) return;
-            status.Text = "Buscando...";
             try
             {
                 var jars = await Addons.GitHubJars(url);
@@ -279,7 +298,7 @@ public class AddonsView : DockPanel
                 foreach (var (name, download) in jars)
                 {
                     var install = Kit.Button(Icons.Update, "Instalar", () => { }, "primary");
-                    install.Click += async (_, _) => await Run($"Instalando {name}...", () => Addons.Download(store, server, download, name, AddonSource.GitHub), install);
+                    install.Click += async (_, _) => await Run(() => Addons.Download(store, server, download, name, AddonSource.GitHub), install);
                     results.Children.Add(Card(Kit.Split(Kit.Text(name), install)));
                 }
             }
@@ -299,7 +318,7 @@ public class AddonsView : DockPanel
                 status.Text = "Pega la dirección de un archivo .jar";
                 return;
             }
-            await Run("Descargando...", () => Addons.Download(store, server, address.AbsoluteUri, Uri.UnescapeDataString(Path.GetFileName(address.LocalPath))), fromUrl);
+            await Run(() => Addons.Download(store, server, address.AbsoluteUri, Uri.UnescapeDataString(Path.GetFileName(address.LocalPath))), fromUrl);
         };
         var pick = Kit.Button(Icons.File, "Elegir archivo", () => Pick());
         var bar = Kit.Split(url, fromUrl);
@@ -322,8 +341,9 @@ public class AddonsView : DockPanel
     {
         try
         {
-            var name = Addons.AddFile(store, server, path, source: source);
-            status.Text = process.State == ServerState.Stopped ? $"{name} instalado" : $"{name} instalado. Reinicia el servidor para cargarlo.";
+            Addons.AddFile(store, server, path, source: source);
+            status.Text = "";
+            if (filter.Length == 0 && tabs[0].Classes.Contains("selected")) ShowInstalled();
         }
         catch (Exception e) { status.Text = e.Message; }
     }

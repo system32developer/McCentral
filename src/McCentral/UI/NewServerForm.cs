@@ -48,7 +48,7 @@ public class NewServerForm : StackPanel
             setRam(selected == Software.Velocity ? 512 : 2048);
             versions = [];
             Fill();
-            error.Text = "Cargando versiones...";
+            error.Text = "";
             try
             {
                 var loaded = await Catalog.Versions(selected);

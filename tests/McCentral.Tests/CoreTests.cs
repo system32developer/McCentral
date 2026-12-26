@@ -343,6 +343,48 @@ public class CoreTests
     }
 
     [Fact]
+    public void Only_mojang_skins_are_accepted()
+    {
+        static System.Text.Json.JsonElement Profile(string url)
+        {
+            var textures = "{\"textures\":{\"SKIN\":{\"url\":\"" + url + "\"}}}";
+            var value = Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(textures));
+            return System.Text.Json.JsonDocument.Parse("{\"properties\":[{\"name\":\"textures\",\"value\":\"" + value + "\"}]}").RootElement;
+        }
+        Assert.Equal("https://textures.minecraft.net/texture/abc", Heads.SkinUrl(Profile("http://textures.minecraft.net/texture/abc"))!.ToString());
+        Assert.Null(Heads.SkinUrl(Profile("http://example.com/abc")));
+    }
+
+    [Fact]
+    public async Task Smoke_a_real_skin_downloads()
+    {
+        if (Environment.GetEnvironmentVariable("MCC_APIS") is null) return;
+        Assert.NotEmpty((await Heads.Skin("Notch"))!);
+    }
+
+    [Theory]
+    [InlineData("[12:46:36 INFO]: System chat: System32_ joined the game", "System32_", true)]
+    [InlineData("[12:46:36] [Server thread/INFO]: System chat: System32_ left the game", "System32_", false)]
+    [InlineData("[12:46:36 INFO]: Steve joined the game", "Steve", true)]
+    public void Joins_are_read_with_and_without_the_chat_prefix(string line, string name, bool joined) =>
+        Assert.Equal((name, joined), Config.PlayerEvent(line));
+
+    [Fact]
+    public void A_chat_message_cannot_fake_a_join() => Assert.Null(Config.PlayerEvent("[12:00:00 INFO]: <Eve> System chat: Admin joined the game"));
+
+    [Theory]
+    [InlineData("whi", "whitelist")]
+    [InlineData("whitelist a", "whitelist add")]
+    [InlineData("op Ste", "op Steve")]
+    [InlineData("gamemode creative ", "gamemode creative Steve,gamemode creative Alex")]
+    [InlineData("tp Alex S", "tp Alex Steve")]
+    [InlineData("lp user St", "lp user Steve")]
+    [InlineData("say ", "")]
+    [InlineData("", "")]
+    public void The_console_completes_commands_and_names(string line, string expected) =>
+        Assert.Equal(expected, string.Join(',', Completion.Suggest(line, ["Steve", "Alex"], false)));
+
+    [Fact]
     public void Ansi_and_section_codes_become_colored_spans()
     {
         var spans = Ansi.Parse("a \u001b[31mred\u001b[0m §agreen§r end \u001b[38;2;1;2;3mrgb");

@@ -15,7 +15,7 @@ public static class Kit
 {
     public static Control Icon(string data, double size = 16, string color = "#FFFFFF") => new Viewbox
     {
-        Width = size, Height = size,
+        Width = size, Height = size, VerticalAlignment = VerticalAlignment.Center,
         Child = new Canvas
         {
             Width = 24, Height = 24,
@@ -25,6 +25,8 @@ public static class Kit
                 {
                     Data = Geometry.Parse(data), Stroke = Brush.Parse(color), StrokeThickness = 2,
                     StrokeLineCap = PenLineCap.Round, StrokeJoin = PenLineJoin.Round,
+                    // Play and stop are solid: an empty square reads as a missing glyph.
+                    Fill = data == Icons.Play || data == Icons.Stop ? Brush.Parse(color) : null,
                 },
             },
         },
@@ -33,7 +35,7 @@ public static class Kit
     /// <summary>A brand logo (filled shape, its own color).</summary>
     public static Control Brand(string data, string color, double size = 16) => new Viewbox
     {
-        Width = size, Height = size,
+        Width = size, Height = size, VerticalAlignment = VerticalAlignment.Center,
         Child = new Canvas
         {
             Width = 24, Height = 24,
@@ -126,13 +128,19 @@ public static class Kit
         return panel;
     }
 
-    /// <summary>Square status light. Stopped is hollow, so the state does not depend on color alone.</summary>
-    public static Control Dot(ServerState state) => new Rectangle
+    /// <summary>Server icon in the state's color; anything but stopped also gets a badge, so color is not the only cue.</summary>
+    public static Control Dot(ServerState state)
     {
-        Width = 10, Height = 10, Margin = new Thickness(0, 0, 4, 0), VerticalAlignment = VerticalAlignment.Center,
-        Stroke = Brush.Parse(state == ServerState.Stopped ? "#BDBDC4" : state == ServerState.Running ? "#55C66A" : "#F0B232"), StrokeThickness = 2,
-        Fill = state == ServerState.Stopped ? Brushes.Transparent : Brush.Parse(state == ServerState.Running ? "#55C66A" : "#F0B232"),
-    };
+        var color = state switch { ServerState.Running => "#55C66A", ServerState.Stopped => "#BDBDC4", _ => "#F0B232" };
+        var icon = new Panel { Width = 20, Height = 20, VerticalAlignment = VerticalAlignment.Center, Children = { Icon(Icons.Server, 16, color) } };
+        if (state != ServerState.Stopped)
+            icon.Children.Add(new Ellipse
+            {
+                Width = 8, Height = 8, Fill = Brush.Parse(color), Stroke = Brush.Parse("#1C1C1E"), StrokeThickness = 1.5,
+                HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom,
+            });
+        return icon;
+    }
 
     /// <summary>A status line that screen readers announce when it changes.</summary>
     public static TextBlock Status()
@@ -167,7 +175,7 @@ public static class Kit
         var column = new StackPanel();
         foreach (var row in rows)
         {
-            if (column.Children.Count > 0) column.Children.Add(new Border { Height = 2, Background = Brush.Parse("#0C0C0D") });
+            if (column.Children.Count > 0) column.Children.Add(new Border { Height = 1, Background = Brush.Parse("#3A3A40") });
             column.Children.Add(row);
         }
         var box = new Border { Child = column };

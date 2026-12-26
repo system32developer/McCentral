@@ -61,7 +61,7 @@ public static partial class Config
     private static partial Regex PlayerName();
 
     // Anchored right after the log prefix so chat messages cannot fake it.
-    [GeneratedRegex(@"^\[[^\]]*(?:INFO\]|\] \[Server thread/INFO\](?: \[[^\]]*\])?): (\.?\w{1,16}) (joined|left) the game$")]
+    [GeneratedRegex(@"^\[[^\]]*(?:INFO\]|\] \[Server thread/INFO\](?: \[[^\]]*\])?): (?:System chat: )?(\.?\w{1,16}) (joined|left) the game$")]
     private static partial Regex JoinLeave();
 
     [GeneratedRegex(@"^\[[^\]]*INFO\]: \[connected player\] (\.?\w{1,16}) \([^)]*\) has (connected|disconnected)")]

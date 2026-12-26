@@ -17,6 +17,8 @@ public class ServerProcess(Store store, Server server)
     public event Action<string>? Line;
     public event Action? Changed;
 
+    public string Folder => store.ServerDir(server);
+    public Software Software => server.Software;
     public string[] Players() { lock (players) return players.Order().ToArray(); }
     public string[] History() { lock (lines) return lines.ToArray(); }
 

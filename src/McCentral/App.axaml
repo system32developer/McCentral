@@ -1,6 +1,6 @@
 <Application xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              x:Class="McCentral.App" RequestedThemeVariant="Dark">
-  <!-- "Piedra": Minecraft menu blocks. Black outline, light top-left edge, dark bottom-right edge, square corners.
+  <!-- Flat blocks like the Minecraft Launcher: square corners, no inner lines, buttons with a darker bottom ledge.
        Fills are dark enough for white text to reach 4.5:1. -->
   <Application.Resources>
     <Color x:Key="SystemAccentColor">#2F6FB3</Color>
@@ -11,7 +11,7 @@
     <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="#111113" />
     <SolidColorBrush x:Key="TextControlBorderBrush" Color="#7A7A84" />
     <SolidColorBrush x:Key="TextControlBorderBrushPointerOver" Color="#B4B4BC" />
-    <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="#FFD83D" />
+    <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="#6CB4FF" />
     <SolidColorBrush x:Key="TextControlPlaceholderForeground" Color="#FFFFFF" />
     <SolidColorBrush x:Key="TextControlPlaceholderForegroundPointerOver" Color="#FFFFFF" />
     <SolidColorBrush x:Key="TextControlPlaceholderForegroundFocused" Color="#FFFFFF" />
@@ -39,7 +39,7 @@
     <Style Selector=":is(TemplatedControl)">
       <Setter Property="FocusAdorner">
         <FocusAdornerTemplate>
-          <Border BorderBrush="#FFD83D" BorderThickness="2" Margin="-3" />
+          <Border BorderBrush="#6CB4FF" BorderThickness="2" Margin="-3" />
         </FocusAdornerTemplate>
       </Setter>
     </Style>
@@ -53,52 +53,50 @@
       <Setter Property="Cursor" Value="Hand" />
     </Style>
     <Style Selector="Button /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="Background" Value="#55555C" />
+      <Setter Property="Background" Value="#4A4A52" />
       <Setter Property="Foreground" Value="#FFFFFF" />
       <Setter Property="BorderBrush" Value="#0C0C0D" />
-      <Setter Property="BorderThickness" Value="2" />
-      <Setter Property="BoxShadow" Value="inset 2 2 0 0 #83838C, inset -2 -4 0 0 #35353A" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="BoxShadow" Value="inset 0 -3 0 0 #303036" />
     </Style>
     <Style Selector="Button:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="Background" Value="#606068" />
+      <Setter Property="Background" Value="#55555E" />
       <Setter Property="BorderBrush" Value="#FFFFFF" />
     </Style>
     <Style Selector="Button:pressed /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="BoxShadow" Value="inset 2 3 0 0 #35353A" />
+      <Setter Property="BoxShadow" Value="0 0 0 0 Transparent" />
     </Style>
     <Style Selector="Button:disabled /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Background" Value="#3A3A40" />
-      <Setter Property="BoxShadow" Value="inset 0 0 0 0 #000000" />
+      <Setter Property="BoxShadow" Value="0 0 0 0 Transparent" />
     </Style>
     <Style Selector="Button:disabled"><Setter Property="Opacity" Value="0.6" /></Style>
 
     <Style Selector="Button.primary /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Background" Value="#2F6FB3" />
-      <Setter Property="BoxShadow" Value="inset 2 2 0 0 #6CB4FF, inset -2 -4 0 0 #1F4E80" />
+      <Setter Property="BoxShadow" Value="inset 0 -3 0 0 #1F4E80" />
     </Style>
     <Style Selector="Button.danger /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Background" Value="#8E2F2A" />
-      <Setter Property="BoxShadow" Value="inset 2 2 0 0 #D0655E, inset -2 -4 0 0 #5E1D1A" />
+      <Setter Property="BoxShadow" Value="inset 0 -3 0 0 #5E1D1A" />
     </Style>
 
-    <!-- Navigation rows stay quiet until hovered or selected. -->
+    <!-- Navigation rows are flat, with no inner lines; the selected one gets a side marker. -->
     <Style Selector="Button.flat /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Background" Value="Transparent" />
-      <Setter Property="BorderBrush" Value="Transparent" />
-      <Setter Property="BoxShadow" Value="inset 0 0 0 0 #000000" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="BoxShadow" Value="0 0 0 0 Transparent" />
     </Style>
     <Style Selector="Button.flat:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="Background" Value="#404046" />
-      <Setter Property="BorderBrush" Value="#0C0C0D" />
+      <Setter Property="Background" Value="#38383E" />
     </Style>
     <Style Selector="Button.flat.selected /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="Background" Value="#55555C" />
-      <Setter Property="BorderBrush" Value="#0C0C0D" />
-      <Setter Property="BoxShadow" Value="inset 2 2 0 0 #83838C, inset -2 -2 0 0 #35353A" />
+      <Setter Property="Background" Value="#45454C" />
+      <Setter Property="BoxShadow" Value="inset 3 0 0 0 #6CB4FF" />
     </Style>
     <Style Selector="Button.tab.selected /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Background" Value="#2F6FB3" />
-      <Setter Property="BoxShadow" Value="inset 2 2 0 0 #6CB4FF, inset -2 -4 0 0 #1F4E80" />
+      <Setter Property="BoxShadow" Value="inset 0 -3 0 0 #1F4E80" />
     </Style>
 
     <Style Selector="TextBox">
@@ -120,7 +118,7 @@
               <Border Name="Track" DockPanel.Dock="Right" Width="52" Height="28" Margin="12,0,0,0" Padding="2" VerticalAlignment="Center"
                       Background="#111113" BorderBrush="#7A7A84" BorderThickness="2">
                 <Border Name="Knob" Width="20" Height="20" HorizontalAlignment="Left" Background="#A8A8B2"
-                        BoxShadow="inset 2 2 0 0 #E0E0E6, inset -2 -2 0 0 #66666E" />
+                        BoxShadow="inset 0 -3 0 0 #66666E" />
               </Border>
               <ContentPresenter Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}" VerticalAlignment="Center" />
             </DockPanel>
@@ -165,7 +163,7 @@
               <Thumb Width="16" Height="30" Cursor="Hand">
                 <Thumb.Template>
                   <ControlTemplate>
-                    <Border Background="#A8A8B2" BorderBrush="#0C0C0D" BorderThickness="2" BoxShadow="inset 2 2 0 0 #E0E0E6, inset -2 -3 0 0 #66666E" />
+                    <Border Background="#A8A8B2" BorderBrush="#0C0C0D" BorderThickness="2" BoxShadow="inset 0 -3 0 0 #66666E" />
                   </ControlTemplate>
                 </Thumb.Template>
               </Thumb>
@@ -186,20 +184,18 @@
     </Style>
     <Style Selector="TextBlock.muted"><Setter Property="Foreground" Value="#BDBDC4" /></Style>
 
-    <!-- Raised block: sidebar, server panels, cards and dialogs. -->
+    <!-- Block: sidebar, server panels, cards and dialogs. -->
     <Style Selector="Border.card">
-      <Setter Property="Background" Value="#2F2F34" />
+      <Setter Property="Background" Value="#2A2A2E" />
       <Setter Property="BorderBrush" Value="#0C0C0D" />
-      <Setter Property="BorderThickness" Value="2" />
-      <Setter Property="BoxShadow" Value="inset 2 2 0 0 #46464D, inset -2 -2 0 0 #1F1F23" />
+      <Setter Property="BorderThickness" Value="1" />
       <Setter Property="Padding" Value="14,12" />
     </Style>
-    <!-- Sunken list: settings rows. -->
+    <!-- List: settings rows. -->
     <Style Selector="Border.group">
-      <Setter Property="Background" Value="#27272B" />
+      <Setter Property="Background" Value="#222226" />
       <Setter Property="BorderBrush" Value="#0C0C0D" />
-      <Setter Property="BorderThickness" Value="2" />
-      <Setter Property="BoxShadow" Value="inset 2 2 0 0 #000000" />
+      <Setter Property="BorderThickness" Value="1" />
     </Style>
 
     <Style Selector="ListBox.console ListBoxItem">

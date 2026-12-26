@@ -54,10 +54,52 @@ public class ConsoleView : DockPanel
                 e.Handled = true;
             }
         };
+        // Suggestions sit above the input, as in the game: Tab takes the next one, a click takes that one.
+        var suggestions = new WrapPanel { ItemSpacing = 4, LineSpacing = 4, Margin = new Thickness(0, 8, 0, 0), IsVisible = false };
+        List<string> matches = [];
+        var chosen = -1;
+        var filling = false;
+        void Fill(string text)
+        {
+            filling = true;
+            input.Text = text;
+            input.CaretIndex = text.Length;
+            filling = false;
+        }
+        void Suggest()
+        {
+            var folder = process.Folder;
+            var players = process.Players()
+                .Concat(Config.ReadNames(Path.Combine(folder, "usercache.json")))
+                .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            matches = Completion.Suggest(input.Text ?? "", players, process.Software == Software.Velocity);
+            chosen = -1;
+            suggestions.Children.Clear();
+            foreach (var match in matches.Take(8))
+            {
+                var button = Kit.Button(null, match[(match.LastIndexOf(' ') + 1)..], () => { Fill(match + " "); input.Focus(); Suggest(); });
+                button.Focusable = false; // Tab belongs to the input.
+                Kit.Named(button, $"Completar: {match}");
+                suggestions.Children.Add(button);
+            }
+            suggestions.IsVisible = matches.Count > 0;
+        }
+        input.TextChanged += (_, _) => { if (!filling) Suggest(); };
+        input.AddHandler(KeyDownEvent, (_, e) =>
+        {
+            // With nothing to complete, Tab moves focus as usual.
+            if (e.Key != Key.Tab || e.KeyModifiers != KeyModifiers.None || matches.Count == 0) return;
+            chosen = (chosen + 1) % matches.Count;
+            Fill(matches[chosen]);
+            e.Handled = true;
+        }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
+
         var bar = Kit.Split(input, Kit.IconButton(Icons.Send, "Enviar", Send, "primary"));
         bar.Margin = new Thickness(0, 8, 0, 0);
         SetDock(bar, Dock.Bottom);
+        SetDock(suggestions, Dock.Bottom);
         Children.Add(bar);
+        Children.Add(suggestions);
         Children.Add(list);
 
         // Lines arrive on worker threads and in bursts, so they are added in batches.
