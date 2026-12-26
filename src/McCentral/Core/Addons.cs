@@ -267,6 +267,16 @@ public static class Addons
             .Where(a => a.Name.EndsWith(".jar", StringComparison.OrdinalIgnoreCase)).ToList();
     }
 
+    /// <summary>The jar whose name is, or contains, what was asked; with nothing asked there must be only one.</summary>
+    public static (string Name, string Url) PickJar(IReadOnlyList<(string Name, string Url)> jars, string wanted)
+    {
+        var found = jars.Where(j => j.Name.Equals(wanted, StringComparison.OrdinalIgnoreCase)).ToList();
+        if (found.Count == 0) found = jars.Where(j => j.Name.Contains(wanted, StringComparison.OrdinalIgnoreCase)).ToList();
+        if (found.Count == 1) return found[0];
+        throw new InvalidOperationException(jars.Count == 0 ? "Ese release no tiene archivos .jar"
+            : $"Indica cuál en 'file': {string.Join(", ", jars.Select(j => j.Name))}");
+    }
+
     public static (string Repo, string? Tag) ParseGitHub(string url)
     {
         if (!Uri.TryCreate(url.Trim(), UriKind.Absolute, out var uri) || uri.Host is not ("github.com" or "www.github.com"))

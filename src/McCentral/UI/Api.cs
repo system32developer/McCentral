@@ -44,16 +44,13 @@ public class Api(MainWindow window)
                 process.Line -= Collect;
                 lock (printed) return printed.Count > 0 ? string.Join('\n', printed) : "(sin respuesta en la consola)";
             case "install_jar":
-                var restart = Flag("restart");
-                if (restart && process.State != ServerState.Stopped)
-                {
-                    await process.Stop();
-                    while (process.State != ServerState.Stopped) await Task.Delay(100);
-                }
-                var name = Addons.AddFile(Store, server, Text("path"));
-                if (!restart) return $"{name} instalado en {server.Name}. Reinicia el servidor para cargarlo.";
-                _ = process.Start();
-                return $"{name} instalado.\n{await WaitReady(process)}";
+                return await Install(process, Flag("restart"), () => Task.FromResult(Addons.AddFile(Store, server, Text("path"))));
+            case "search_addons":
+                var hits = await Addons.Search(Source(server, Text("source")), server, Text("query"));
+                return hits.Count == 0 ? "Sin resultados" : string.Join('\n', hits.Take(15).Select(h =>
+                    $"{h.Id} | {h.Title} | {h.Downloads} downloads{(h.Downloadable ? "" : " | not downloadable: " + h.PageUrl)}{(h.Declared ? "" : " | does not declare " + server.Version)}\n  {h.Description}"));
+            case "install_addon":
+                return await Install(process, Flag("restart"), () => Download(server, Text("source"), Text("id"), Text("file")));
             case "list_addons":
                 var files = Addons.Installed(Store, server);
                 return files.Count > 0 ? string.Join('\n', files) : "No hay ninguno instalado.";
@@ -66,6 +63,58 @@ public class Api(MainWindow window)
                 throw new InvalidOperationException($"Herramienta desconocida: {tool}");
         }
     }
+
+    /// <summary>Adds jars, stopping the server around it when a restart was asked for.</summary>
+    static async Task<string> Install(ServerProcess process, bool restart, Func<Task<string>> add)
+    {
+        var running = process.State != ServerState.Stopped;
+        if (restart && running)
+        {
+            await process.Stop();
+            while (process.State != ServerState.Stopped) await Task.Delay(100);
+        }
+        string added;
+        try { added = await add(); }
+        catch
+        {
+            if (restart && running) _ = process.Start(); // Nothing changed: leave it as it was.
+            throw;
+        }
+        if (!restart) return $"Instalado: {added}. Reinicia el servidor para cargarlo.";
+        _ = process.Start();
+        return $"Instalado: {added}.\n{await WaitReady(process)}";
+    }
+
+    async Task<string> Download(Server server, string source, string id, string file)
+    {
+        if (id.Length == 0) throw new InvalidOperationException("Falta id.");
+        var before = Addons.Installed(Store, server);
+        switch (source.ToLowerInvariant())
+        {
+            case "github":
+                var jar = Addons.PickJar(await Addons.GitHubJars(id), file);
+                await Addons.Download(Store, server, jar.Url, jar.Name, AddonSource.GitHub);
+                break;
+            case "url":
+                if (!Uri.TryCreate(id, UriKind.Absolute, out var url) || url.Scheme is not ("http" or "https"))
+                    throw new InvalidOperationException("id debe ser la dirección de un archivo .jar");
+                await Addons.Download(Store, server, url.AbsoluteUri, Uri.UnescapeDataString(Path.GetFileName(url.LocalPath)));
+                break;
+            default:
+                await Addons.Install(Store, server, Source(server, source), id);
+                break;
+        }
+        var added = Addons.Installed(Store, server).Except(before).ToList();
+        return added.Count > 0 ? string.Join(", ", added) : "el mismo archivo, actualizado";
+    }
+
+    static AddonSource Source(Server server, string name) => name.ToLowerInvariant() switch
+    {
+        "" or "modrinth" => AddonSource.Modrinth,
+        "spigot" or "spigotmc" when server.Software == Software.Paper => AddonSource.Spigot,
+        "spigot" or "spigotmc" => throw new InvalidOperationException("SpigotMC solo sirve para servidores Paper."),
+        _ => throw new InvalidOperationException("source debe ser Modrinth, Spigot, GitHub o Url."),
+    };
 
     string ListServers()
     {

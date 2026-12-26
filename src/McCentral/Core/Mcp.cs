@@ -36,6 +36,13 @@ public static class Mcp
             [Project, Server, ("command", "string", "Command without the leading slash")]),
         new("install_jar", "Install a locally built plugin or mod .jar into a server, optionally restarting it.", ["project", "server", "path"],
             [Project, Server, ("path", "string", "Absolute path of the .jar"), ("restart", "boolean", "Restart (or start) so it loads")]),
+        new("search_addons", "Search Modrinth or SpigotMC for plugins or mods that fit a server. Returns the ids install_addon takes.", ["project", "server", "query"],
+            [Project, Server, ("query", "string", "Text to search"), ("source", "string", "Modrinth (default) or Spigot (Paper only)")]),
+        new("install_addon", "Download a plugin or mod from a source into a server. Modrinth also brings required dependencies. "
+            + "BuiltByBit needs the user's browser: once the file is downloaded, use install_jar.", ["project", "server", "source", "id"],
+            [Project, Server, ("source", "string", "Modrinth, Spigot, GitHub or Url"),
+             ("id", "string", "Id from search_addons (Modrinth also takes the slug), GitHub repository or release URL, or direct .jar URL"),
+             ("file", "string", "GitHub only: which .jar, when the release has several"), ("restart", "boolean", "Restart (or start) so it loads")]),
         new("list_addons", "List the plugins or mods installed in a server.", Target, [Project, Server]),
         new("watch_build", "Copy the newest jar matching a path into the server each time it is rebuilt. Empty path turns it off.", ["project", "server", "path"],
             [Project, Server, ("path", "string", @"Pattern such as C:\code\MyPlugin\build\libs\*.jar"), ("restart", "boolean", "Restart the server after copying")]),

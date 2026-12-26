@@ -278,6 +278,7 @@ public class CoreTests
         Assert.Null(await Mcp.Handle("""{"jsonrpc":"2.0","method":"notifications/initialized"}""", Call));
         var tools = await Mcp.Handle("""{"jsonrpc":"2.0","id":2,"method":"tools/list"}""", Call);
         Assert.Contains("install_jar", tools);
+        Assert.Contains("install_addon", tools);
         Assert.DoesNotContain("delete", tools);
         var ok = await Mcp.Handle("""{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"list_servers","arguments":{}}}""", Call);
         Assert.Contains("\"isError\":false", ok);
@@ -383,6 +384,17 @@ public class CoreTests
     [InlineData("", "")]
     public void The_console_completes_commands_and_names(string line, string expected) =>
         Assert.Equal(expected, string.Join(',', Completion.Suggest(line, ["Steve", "Alex"], false)));
+
+    [Fact]
+    public void A_release_jar_is_picked_only_when_it_is_unambiguous()
+    {
+        (string, string)[] jars = [("Essentials-2.0.jar", "a"), ("EssentialsChat-2.0.jar", "b")];
+        Assert.Equal("b", Addons.PickJar(jars, "chat").Url);
+        Assert.Equal("a", Addons.PickJar(jars, "essentials-2.0.jar").Url);
+        Assert.Equal("a", Addons.PickJar([jars[0]], "").Url);
+        Assert.Throws<InvalidOperationException>(() => Addons.PickJar(jars, ""));
+        Assert.Throws<InvalidOperationException>(() => Addons.PickJar(jars, "discord"));
+    }
 
     [Fact]
     public void Ansi_and_section_codes_become_colored_spans()
