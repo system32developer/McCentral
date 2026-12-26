@@ -425,6 +425,17 @@ public class CoreTests
     }
 
     [Fact]
+    public async Task Smoke_the_router_opens_and_closes_a_port()
+    {
+        if (Environment.GetEnvironmentVariable("MCC_UPNP") is null) return;
+        var router = await Upnp.Find();
+        Assert.NotNull(router);
+        await router.Open(25599, "TCP");
+        try { Assert.True(Upnp.IsPublic((await router.ExternalAddress())!), "carrier NAT"); }
+        finally { await router.Close(25599, "TCP"); }
+    }
+
+    [Fact]
     public void Ansi_and_section_codes_become_colored_spans()
     {
         var spans = Ansi.Parse("a \u001b[31mred\u001b[0m §agreen§r end \u001b[38;2;1;2;3mrgb");

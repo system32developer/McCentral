@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using System.Security;
 using System.Text;
@@ -14,7 +15,20 @@ public class Upnp(Uri control, string service, IPAddress local)
     /// <summary>The router's port service, or null when UPnP is off or missing.</summary>
     public static async Task<Upnp?> Find()
     {
-        using var udp = new UdpClient(AddressFamily.InterNetwork);
+        // Ask from every adapter that has a gateway: left to Windows, the search can leave through a VPN.
+        var addresses = NetworkInterface.GetAllNetworkInterfaces()
+            .Where(n => n.OperationalStatus == OperationalStatus.Up)
+            .Select(n => n.GetIPProperties())
+            .Where(p => p.GatewayAddresses.Any(g => g.Address.AddressFamily == AddressFamily.InterNetwork && !g.Address.Equals(IPAddress.Any)))
+            .SelectMany(p => p.UnicastAddresses)
+            .Select(a => a.Address)
+            .Where(a => a.AddressFamily == AddressFamily.InterNetwork);
+        return (await Task.WhenAll(addresses.Select(Search))).FirstOrDefault(found => found is not null);
+    }
+
+    static async Task<Upnp?> Search(IPAddress local)
+    {
+        using var udp = new UdpClient(new IPEndPoint(local, 0));
         var search = Encoding.ASCII.GetBytes("M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\nMAN: \"ssdp:discover\"\r\nMX: 2\r\n" +
             "ST: urn:schemas-upnp-org:device:InternetGatewayDevice:1\r\n\r\n");
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(3));
@@ -29,10 +43,7 @@ public class Upnp(Uri control, string service, IPAddress local)
                 // Only the answering device itself may say where its description is.
                 if (!Uri.TryCreate(location, UriKind.Absolute, out var url) || url.Scheme != "http" || url.Host != reply.RemoteEndPoint.Address.ToString()) continue;
                 if (PortService(await Http.GetStringAsync(url, timeout.Token), url) is not { } found) continue;
-
-                using var route = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
-                route.Connect(reply.RemoteEndPoint);
-                return new Upnp(found.Control, found.Service, ((IPEndPoint)route.LocalEndPoint!).Address);
+                return new Upnp(found.Control, found.Service, local);
             }
         }
         catch (Exception e) when (e is OperationCanceledException or SocketException or HttpRequestException or System.Xml.XmlException) { return null; }
