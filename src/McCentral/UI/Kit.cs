@@ -28,6 +28,17 @@ public static class Kit
         },
     };
 
+    /// <summary>A brand logo (filled shape, its own color).</summary>
+    public static Control Brand(string data, string color, double size = 16) => new Viewbox
+    {
+        Width = size, Height = size,
+        Child = new Canvas
+        {
+            Width = 24, Height = 24,
+            Children = { new Avalonia.Controls.Shapes.Path { Data = Geometry.Parse(data), Fill = Brush.Parse(color) } },
+        },
+    };
+
     public static Image Logo(double size) => new()
     {
         Width = size, Height = size,

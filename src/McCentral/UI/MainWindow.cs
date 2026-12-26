@@ -16,15 +16,14 @@ public class MainWindow : Window
     public bool AnyRunning => processes.Values.Any(p => p.State != ServerState.Stopped);
     readonly Dictionary<Server, ServerProcess> processes = [];
     readonly StackPanel sidebar = new() { Spacing = 4, Margin = new Thickness(10) };
-    readonly ContentControl page = new() { Margin = new Thickness(20) };
+    readonly ContentControl page = new() { Margin = new Thickness(15) };
     readonly Border overlay = new() { Background = Brush.Parse("#b0000000"), IsVisible = false };
 
     Project? project;
-    Server? server;
-    Control? content;
-    DockPanel? serverPage;
     SettingsPage? settings;
-    string tab = "Consola";
+    readonly List<ServerPanel> panels = [];
+    Grid? grid;
+    bool showPanels;
     bool refreshPending;
 
     public MainWindow()
@@ -114,8 +113,71 @@ public class MainWindow : Window
 
     public void Refresh()
     {
+        foreach (var panel in panels.Where(x => x.Server.Removed).ToList()) Forget(panel.Server);
         DrawSidebar();
-        page.Content = settings is not null ? settings : server is not null ? ServerPage(server) : project is not null ? ProjectPage(project) : EmptyPage();
+        if (settings is not null) page.Content = settings;
+        else if (showPanels && panels.Count > 0)
+        {
+            foreach (var panel in panels) panel.DrawHeader();
+            page.Content = grid ??= BuildGrid();
+        }
+        else page.Content = project is not null ? ProjectPage(project) : EmptyPage();
+    }
+
+    Grid BuildGrid()
+    {
+        var columns = panels.Count switch { 1 => 1, 2 or 4 => 2, _ => 3 };
+        var rows = (panels.Count + columns - 1) / columns;
+        var result = new Grid
+        {
+            ColumnDefinitions = new ColumnDefinitions(string.Join(',', Enumerable.Repeat("*", columns))),
+            RowDefinitions = new RowDefinitions(string.Join(',', Enumerable.Repeat("*", rows))),
+        };
+        for (var i = 0; i < panels.Count; i++)
+        {
+            Grid.SetColumn(panels[i], i % columns);
+            Grid.SetRow(panels[i], i / columns);
+            result.Children.Add(panels[i]);
+        }
+        return result;
+    }
+
+    /// <summary>A panel can only have one parent, so the grid is emptied before the set changes.</summary>
+    void InvalidateGrid()
+    {
+        grid?.Children.Clear();
+        grid = null;
+    }
+
+    void OpenPanel(Server s)
+    {
+        settings = null;
+        showPanels = true;
+        if (panels.All(x => x.Server != s))
+        {
+            InvalidateGrid();
+            panels.Add(new ServerPanel(this, s));
+        }
+        Refresh();
+    }
+
+    void Forget(Server s)
+    {
+        InvalidateGrid();
+        panels.RemoveAll(x => x.Server == s);
+    }
+
+    public void ClosePanel(ServerPanel panel)
+    {
+        Forget(panel.Server);
+        Refresh();
+    }
+
+    /// <summary>Sidebar click: adds the server next to the open ones, or closes it if it is already on screen.</summary>
+    void TogglePanel(Server s)
+    {
+        if (settings is null && showPanels && panels.FirstOrDefault(x => x.Server == s) is { } open) ClosePanel(open);
+        else OpenPanel(s);
     }
 
     public void DrawSidebar()
@@ -127,9 +189,23 @@ public class MainWindow : Window
 
         foreach (var p in store.Data.Projects.Where(p => !p.Removed))
         {
-            var button = SideButton(Icons.Project, p.Name, () => Open(p, null));
-            if (p == project && settings is null) button.Classes.Add("selected");
+            var button = SideButton(Icons.Project, p.Name, () => OpenProject(p));
+            if (p == project && settings is null && !(showPanels && panels.Count > 0)) button.Classes.Add("selected");
             sidebar.Children.Add(button);
+
+            foreach (var s in p.Servers.Where(s => !s.Removed))
+            {
+                var row = new Button
+                {
+                    Content = Kit.Row(8, Kit.Dot(StateColor(ProcessOf(s).State)), Kit.Text(s.Name)),
+                    HorizontalAlignment = HorizontalAlignment.Stretch,
+                    Padding = new Thickness(30, 6, 8, 6),
+                };
+                row.Classes.Add("flat");
+                if (settings is null && showPanels && panels.Any(x => x.Server == s)) row.Classes.Add("selected");
+                row.Click += (_, _) => TogglePanel(s);
+                sidebar.Children.Add(row);
+            }
         }
         sidebar.Children.Add(SideButton(Icons.Plus, "Nuevo proyecto", NewProject));
 
@@ -146,14 +222,12 @@ public class MainWindow : Window
         return button;
     }
 
-    void Open(Project? p, Server? s)
+    void OpenProject(Project? p)
     {
         settings = null;
+        showPanels = false;
         project = p;
-        server = s;
-        serverPage = null;
-        if (s is not null) ShowTab(s, "Consola");
-        else Refresh();
+        Refresh();
     }
 
     Control EmptyPage()
@@ -180,7 +254,8 @@ public class MainWindow : Window
             {
                 if (p.Servers.Any(IsBusy)) { Message("Apaga los servidores antes de quitar el proyecto."); return; }
                 store.SetRemoved(p, true);
-                Open(store.Data.Projects.FirstOrDefault(x => !x.Removed), null);
+                foreach (var s in p.Servers) Forget(s);
+                OpenProject(store.Data.Projects.FirstOrDefault(x => !x.Removed));
             })));
 
         var list = Kit.Column(8);
@@ -203,57 +278,12 @@ public class MainWindow : Window
 
         var card = new Border { Child = Kit.Split(Kit.Row(10, Kit.Dot(StateColor(process.State)), name), actions), Cursor = new Cursor(StandardCursorType.Hand) };
         card.Classes.Add("card");
-        card.PointerReleased += (_, e) => { if (e.InitialPressMouseButton == MouseButton.Left) Open(p, s); };
+        card.PointerReleased += (_, e) => { if (e.InitialPressMouseButton == MouseButton.Left) OpenPanel(s); };
 
-        // The card is clickable for the mouse; this button gives keyboard users the same action.
-        actions.Children.Insert(0, Kit.IconButton(Icons.Terminal, "Consola", () => Open(p, s)));
         return card;
     }
 
-    /// <summary>Only the header is rebuilt on state changes, so the tab content keeps focus and scroll.</summary>
-    Control ServerPage(Server s)
-    {
-        var process = ProcessOf(s);
-        var actions = Controls(s);
-        actions.Children.Add(Kit.Button(Icons.Folder, "Archivos", () => Explore(store.ServerDir(s))));
-        var header = Kit.Split(Kit.Row(10,
-            Kit.IconButton(Icons.Back, "Volver", () => Open(project, null), "flat"),
-            Kit.Dot(StateColor(process.State)),
-            Kit.Text(s.Name, "title"),
-            Kit.Text(Describe(s, process), "muted")), actions);
-
-        var tabs = Kit.Row(4);
-        var addons = Addons.UsesMods(s.Software) ? (Icons.Mod, "Mods") : (Icons.Plugin, "Plugins");
-        foreach (var (icon, name) in new[] { (Icons.Terminal, "Consola"), (Icons.Users, "Jugadores"), addons, (Icons.Config, "Configuración") })
-        {
-            var button = Kit.Button(icon, name, () => ShowTab(s, name), "flat");
-            if (name == tab) button.Classes.Add("selected");
-            tabs.Children.Add(button);
-        }
-        var top = Kit.Column(12, header, tabs);
-        top.Margin = new Thickness(0, 0, 0, 12);
-        DockPanel.SetDock(top, Dock.Top);
-
-        if (serverPage is null) serverPage = new DockPanel { Children = { top, content! } };
-        else serverPage.Children[0] = top;
-        return serverPage;
-    }
-
-    void ShowTab(Server s, string name)
-    {
-        tab = name;
-        content = name switch
-        {
-            "Plugins" or "Mods" => new AddonsView(this, s),
-            "Jugadores" => new PlayersView(ProcessOf(s), s.Software),
-            "Configuración" => new ServerConfigView(this, s),
-            _ => new ConsoleView(ProcessOf(s)),
-        };
-        serverPage = null;
-        Refresh();
-    }
-
-    StackPanel Controls(Server s)
+    public StackPanel Controls(Server s)
     {
         var process = ProcessOf(s);
         if (process.State == ServerState.Stopped)
@@ -265,14 +295,14 @@ public class MainWindow : Window
         return Kit.Row(6, stop, restart);
     }
 
-    static string StateColor(ServerState state) => state switch
+    public static string StateColor(ServerState state) => state switch
     {
         ServerState.Running => "#3ba55d",
         ServerState.Stopped => "#6b6e76",
         _ => "#f0b232",
     };
 
-    static string Describe(Server s, ServerProcess process)
+    public static string Describe(Server s, ServerProcess process)
     {
         var state = process.State switch
         {
@@ -285,7 +315,7 @@ public class MainWindow : Window
         return $"{s.Software} {s.Version}  ·  puerto {s.Port}  ·  {s.RamMb / 1024.0:0.#} GB  ·  {state}";
     }
 
-    void NewProject() => Ask("Nuevo proyecto", "MistiRP", name => Open(store.AddProject(name), null));
+    void NewProject() => Ask("Nuevo proyecto", "MistiRP", name => OpenProject(store.AddProject(name)));
 
     /// <summary>One-field dialog; Enter accepts.</summary>
     public void Ask(string title, string placeholder, Action<string> accept)
@@ -315,7 +345,8 @@ public class MainWindow : Window
             created.Port = port;
             if (preset is not null) Setups.ApplyPreset(store, created, preset);
             store.Save();
-            Open(p, created);
+            project = p;
+            OpenPanel(created);
             _ = ProcessOf(created).Start();
         },
         () => overlay.IsVisible = false));
@@ -324,6 +355,7 @@ public class MainWindow : Window
     {
         if (IsBusy(s)) { Message("Apaga el servidor antes de quitarlo."); return; }
         store.SetRemoved(s, true);
+        Forget(s);
         Refresh();
     }
 
@@ -335,6 +367,7 @@ public class MainWindow : Window
             try
             {
                 store.DeletePermanently(p, s);
+                Forget(s);
                 processes.Remove(s);
                 Refresh();
             }

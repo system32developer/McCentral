@@ -29,7 +29,7 @@ public class AddonsView : DockPanel
         this.server = server;
         process = window.ProcessOf(server);
 
-        var menu = Kit.Row(4);
+        var menu = new WrapPanel { ItemSpacing = 4, LineSpacing = 4 };
         var sources = new List<(string Icon, string Name, Action Open)>
         {
             (Icons.Plugin, "Instalados", ShowInstalled),
@@ -47,7 +47,9 @@ public class AddonsView : DockPanel
         foreach (var (icon, name, open) in sources)
         {
             Button tab = null!;
-            tab = Kit.Button(icon, name, () => Select(tab, open), "flat");
+            tab = Kit.Button(null, null, () => Select(tab, open), "flat");
+            var logo = Logo(name) ?? Kit.Icon(icon);
+            tab.Content = Kit.Row(8, logo, Kit.Text(name));
             tabs.Add(tab);
             menu.Children.Add(tab);
         }
@@ -66,6 +68,15 @@ public class AddonsView : DockPanel
         });
         Select(tabs[0], ShowInstalled);
     }
+
+    static Control? Logo(string source, double size = 16) => source switch
+    {
+        "Modrinth" => Kit.Brand(Icons.BrandModrinth, "#1bd96a", size),
+        "SpigotMC" or "Spigot" => Kit.Brand(Icons.BrandSpigot, "#ed8106", size),
+        "GitHub" => Kit.Brand(Icons.BrandGitHub, "#ffffff", size),
+        "BuiltByBit" => Kit.Brand(Icons.BrandBuiltByBit, "#3f9be0", size),
+        _ => null,
+    };
 
     void Select(Button tab, Action open)
     {
@@ -115,14 +126,17 @@ public class AddonsView : DockPanel
         results.Children.Clear();
         var files = Addons.Installed(store, server);
         if (files.Count == 0) results.Children.Add(Kit.Text(Addons.UsesMods(server.Software) ? "No hay mods instalados" : "No hay plugins instalados", "muted"));
-        toolbar.Content = Kit.Row(8, Kit.Button(Icons.Folder, "Abrir carpeta", () => MainWindow.Explore(Addons.Folder(store, server))));
+        toolbar.Content = Kit.Row(8, Kit.IconButton(Icons.Folder, "Abrir carpeta", () => MainWindow.Explore(Addons.Folder(store, server))));
 
         foreach (var file in files)
         {
             var disabled = file.EndsWith(".disabled");
             var addon = server.Addons.FirstOrDefault(a => a.File == file);
-            var name = Kit.Column(2, Kit.Text(disabled ? file[..^".disabled".Length] : file),
-                Kit.Text(disabled ? "Desactivado" : addon?.Source.ToString() ?? "Manual", "muted"));
+            var source = addon?.Source.ToString() ?? "Manual";
+            var origin = Kit.Row(6, Kit.Text(disabled ? $"{source}  ·  Desactivado" : source, "muted"));
+            if (Logo(source, 12) is { } mark) origin.Children.Insert(0, mark);
+            var name = Kit.Column(2, Kit.Text(disabled ? file[..^".disabled".Length] : file), origin);
+            name.VerticalAlignment = VerticalAlignment.Center;
             var actions = Kit.Row(6);
             if (addon is { Id.Length: > 0 })
             {
@@ -148,8 +162,28 @@ public class AddonsView : DockPanel
                 delete.Content = Kit.Text("¿Eliminar?");
             };
             actions.Children.Add(delete);
-            results.Children.Add(Card(Kit.Split(name, actions)));
+            var picture = new Image { Width = 40, Height = 40 };
+            var placeholder = Kit.Icon(Addons.UsesMods(server.Software) ? Icons.Mod : Icons.Plugin, 24, "#a5a7ad");
+            var frame = new Panel { Width = 40, Height = 40, Margin = new Thickness(0, 0, 12, 0), Children = { placeholder, picture } };
+            LoadInstalledIcon(picture, placeholder, file);
+            var row = new DockPanel();
+            DockPanel.SetDock(frame, Dock.Left);
+            DockPanel.SetDock(actions, Dock.Right);
+            row.Children.AddRange([frame, actions, name]);
+            results.Children.Add(Card(row));
         }
+    }
+
+    async void LoadInstalledIcon(Image target, Control placeholder, string file)
+    {
+        try
+        {
+            if (await Addons.Icon(store, server, file) is not { } bytes) return;
+            using var stream = new MemoryStream(bytes);
+            target.Source = Bitmap.DecodeToWidth(stream, 80);
+            placeholder.IsVisible = false;
+        }
+        catch (Exception e) { Trace.WriteLine(e); } // Unknown jar or offline: the generic icon stays.
     }
 
     void Change(Action change)
@@ -218,7 +252,7 @@ public class AddonsView : DockPanel
     {
         try
         {
-            var bytes = await Downloads.Http.GetByteArrayAsync(url);
+            var bytes = await Addons.Image(url);
             using var stream = new MemoryStream(bytes);
             target.Source = Bitmap.DecodeToWidth(stream, 80);
         }
@@ -242,7 +276,7 @@ public class AddonsView : DockPanel
                 foreach (var (name, download) in jars)
                 {
                     var install = Kit.Button(Icons.Update, "Instalar", () => { }, "primary");
-                    install.Click += async (_, _) => await Run($"Instalando {name}...", () => Addons.Download(store, server, download, name), install);
+                    install.Click += async (_, _) => await Run($"Instalando {name}...", () => Addons.Download(store, server, download, name, AddonSource.GitHub), install);
                     results.Children.Add(Card(Kit.Split(Kit.Text(name), install)));
                 }
             }
@@ -281,11 +315,11 @@ public class AddonsView : DockPanel
             if (file.TryGetLocalPath() is { } path) AddLocal(path);
     }
 
-    void AddLocal(string path)
+    void AddLocal(string path, AddonSource source = AddonSource.Manual)
     {
         try
         {
-            var name = Addons.AddFile(store, server, path);
+            var name = Addons.AddFile(store, server, path, source: source);
             status.Text = process.State == ServerState.Stopped ? $"{name} instalado" : $"{name} instalado. Reinicia el servidor para cargarlo.";
         }
         catch (Exception e) { status.Text = e.Message; }
@@ -311,7 +345,7 @@ public class AddonsView : DockPanel
             results.Children.Clear();
             results.Children.Add(Kit.Text(jars.Count == 0 ? "Aquí aparecerá el .jar que descargues" : "Descargados en las últimas 24 horas", "muted"));
             foreach (var jar in jars)
-                results.Children.Add(Card(Kit.Split(Kit.Text(jar.Name), Kit.Button(Icons.Update, "Instalar", () => AddLocal(jar.FullName), "primary"))));
+                results.Children.Add(Card(Kit.Split(Kit.Text(jar.Name), Kit.Button(Icons.Update, "Instalar", () => AddLocal(jar.FullName, AddonSource.BuiltByBit), "primary"))));
         }
 
         Draw();

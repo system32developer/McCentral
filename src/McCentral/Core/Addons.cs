@@ -3,7 +3,7 @@ using System.Text.Json;
 
 namespace McCentral.Core;
 
-public enum AddonSource { Modrinth, Spigot, Manual }
+public enum AddonSource { Modrinth, Spigot, Manual, GitHub, BuiltByBit }
 
 public record Hit(AddonSource Source, string Id, string Title, string Description, long Downloads, string? IconUrl, string PageUrl, bool Downloadable);
 
@@ -52,7 +52,7 @@ public static class Addons
         }
 
         var path = query.Length == 0 ? "resources" : $"search/resources/{Uri.EscapeDataString(query)}";
-        var url = $"{Spiget}/{path}?size=30&sort=-downloads&fields=name,tag,downloads,external,premium,testedVersions";
+        var url = $"{Spiget}/{path}?size=30&sort=-downloads&fields=name,tag,downloads,external,premium,testedVersions,icon";
         try
         {
             var results = await Downloads.Json(url);
@@ -61,7 +61,8 @@ public static class Addons
                 var id = r.GetProperty("id").GetInt32().ToString();
                 var tested = r.TryGetProperty("testedVersions", out var t) ? t.EnumerateArray().Select(v => v.GetString()).ToList() : [];
                 var description = Text(r, "tag") + (tested.Count > 0 ? $"  ·  Probado hasta {tested[^1]}" : "");
-                return new Hit(source, id, Text(r, "name"), description, r.GetProperty("downloads").GetInt64(), null,
+                var icon = r.TryGetProperty("icon", out var i) && Text(i, "data").Length > 0 ? "data:" + Text(i, "data") : null;
+                return new Hit(source, id, Text(r, "name"), description, r.GetProperty("downloads").GetInt64(), icon,
                     $"https://www.spigotmc.org/resources/{id}", !Flag(r, "external") && !Flag(r, "premium"));
             }).ToList();
         }
@@ -196,6 +197,45 @@ public static class Addons
         File.Delete(Path.Combine(Folder(store, server), Path.GetFileName(file)));
         server.Addons.RemoveAll(a => a.File == file);
         store.Save();
+    }
+
+    /// <summary>Bytes of an icon given as a URL or, as Spiget sends them, "data:" plus base64.</summary>
+    public static async Task<byte[]> Image(string source) => source.StartsWith("data:")
+        ? Convert.FromBase64String(source[5..])
+        : await Downloads.Http.GetByteArrayAsync(source);
+
+    /// <summary>Logo of an installed jar, cached on disk. Unknown jars are looked up on Modrinth by hash.</summary>
+    public static async Task<byte[]?> Icon(Store store, Server server, string file)
+    {
+        var path = Path.Combine(Folder(store, server), file);
+        var addon = server.Addons.FirstOrDefault(a => a.File == file);
+        string hash = "", id = addon?.Id ?? "";
+        if (id.Length == 0)
+        {
+            await using var stream = File.OpenRead(path);
+            hash = Convert.ToHexString(await System.Security.Cryptography.SHA1.HashDataAsync(stream)).ToLowerInvariant();
+        }
+        var cache = Path.Combine(store.Root, "icons", id.Length > 0 ? $"{addon!.Source}-{id}" : hash);
+        if (File.Exists(cache)) return await File.ReadAllBytesAsync(cache);
+
+        string url;
+        if (id.Length > 0 && addon!.Source == AddonSource.Spigot)
+        {
+            var resource = await Downloads.Json($"{Spiget}/resources/{id}?fields=icon");
+            var data = resource.TryGetProperty("icon", out var i) ? Text(i, "data") : "";
+            url = data.Length > 0 ? "data:" + data : "";
+        }
+        else
+        {
+            if (id.Length == 0) id = Text(await Downloads.Json($"{Modrinth}/version_file/{hash}?algorithm=sha1"), "project_id");
+            url = Text(await Downloads.Json($"{Modrinth}/project/{id}"), "icon_url");
+        }
+        if (url.Length == 0) return null;
+
+        var bytes = await Image(url);
+        Directory.CreateDirectory(Path.GetDirectoryName(cache)!);
+        await File.WriteAllBytesAsync(cache, bytes);
+        return bytes;
     }
 
     /// <summary>Jar assets of the latest release (or the tagged one) of a GitHub repository URL.</summary>

@@ -26,12 +26,12 @@ public class PlayersView : ScrollViewer
             }
             foreach (var player in players)
             {
-                var actions = Kit.Row(6);
+                var actions = new WrapPanel { ItemSpacing = 6, LineSpacing = 6 };
                 // Velocity has no player moderation commands of its own.
                 if (software != Software.Velocity)
                     foreach (var (label, command) in new[] { ("Dar OP", "op"), ("Quitar OP", "deop"), ("Whitelist", "whitelist add"), ("Expulsar", "kick"), ("Banear", "ban") })
                         actions.Children.Add(Kit.Button(null, label, () => process.Send($"{command} {player}"), command is "ban" ? "danger" : null));
-                var card = new Border { Child = Kit.Split(Kit.Text(player), actions) };
+                var card = new Border { Child = Kit.Column(8, Kit.Text(player), actions) };
                 card.Classes.Add("card");
                 list.Children.Add(card);
             }
