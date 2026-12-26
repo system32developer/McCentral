@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using McCentral.Core;
 
 namespace McCentral.Tests;
@@ -188,6 +189,82 @@ public class CoreTests
         foreach (var (server, process) in processes) File.WriteAllLines(Path.Combine(root, server.Name + ".log"), process.History());
         Assert.All(states, state => Assert.Equal(ServerState.Running, state));
         Assert.Empty(lobby.PendingOps);
+    }
+
+    static string Jar(string entry)
+    {
+        var path = Path.Combine(Directory.CreateTempSubdirectory("jar").FullName, "a.jar");
+        using var zip = ZipFile.Open(path, ZipArchiveMode.Create);
+        zip.CreateEntry(entry);
+        return path;
+    }
+
+    [Fact]
+    public void Plugins_are_rejected_on_mod_servers_and_mods_on_plugin_servers()
+    {
+        var store = NewStore();
+        var project = store.AddProject("p");
+        var fabric = store.AddServer(project, "f", Software.Fabric, "1.21.8", 2048);
+        var paper = store.AddServer(project, "a", Software.Paper, "1.21.8", 2048);
+
+        Assert.Throws<InvalidOperationException>(() => Addons.AddFile(store, fabric, Jar("plugin.yml")));
+        Assert.Throws<InvalidOperationException>(() => Addons.AddFile(store, paper, Jar("fabric.mod.json")));
+        Addons.AddFile(store, fabric, Jar("fabric.mod.json"));
+        Assert.Equal(["a.jar"], Addons.Installed(store, fabric));
+    }
+
+    [Fact]
+    public void Disable_and_delete_an_addon()
+    {
+        var store = NewStore();
+        var server = store.AddServer(store.AddProject("p"), "a", Software.Paper, "1.21.8", 2048);
+        Addons.AddFile(store, server, Jar("plugin.yml"));
+        Addons.SetEnabled(store, server, "a.jar", false);
+        Assert.Equal(["a.jar.disabled"], Addons.Installed(store, server));
+        Assert.Equal("a.jar.disabled", server.Addons.Single().File);
+        Addons.Delete(store, server, "a.jar.disabled");
+        Assert.Empty(Addons.Installed(store, server));
+        Assert.Empty(server.Addons);
+    }
+
+    [Fact]
+    public void Mod_search_filters_by_loader_version_and_server_side()
+    {
+        var url = Uri.UnescapeDataString(Addons.SearchUrl(Software.NeoForge, "1.21.1", "map"));
+        Assert.Contains("[\"categories:neoforge\"],[\"versions:1.21.1\"],[\"project_type:mod\"]", url);
+        Assert.DoesNotContain("paper", url);
+        Assert.DoesNotContain("versions:", Uri.UnescapeDataString(Addons.SearchUrl(Software.Velocity, "3.4.0", "")));
+    }
+
+    [Theory]
+    [InlineData("https://github.com/EssentialsX/Essentials", "EssentialsX/Essentials", null)]
+    [InlineData("https://github.com/a/b.git", "a/b", null)]
+    [InlineData("https://github.com/a/b/releases/tag/v1.2", "a/b", "v1.2")]
+    public void GitHub_urls_are_parsed(string url, string repo, string? tag) =>
+        Assert.Equal((repo, tag), Addons.ParseGitHub(url));
+
+    /// <summary>Hits the real APIs. Set MCC_APIS to run it.</summary>
+    [Fact]
+    public async Task Smoke_real_sources_install()
+    {
+        if (Environment.GetEnvironmentVariable("MCC_APIS") is null) return;
+        var store = NewStore();
+        var project = store.AddProject("p");
+        var paper = store.AddServer(project, "a", Software.Paper, "1.21.8", 2048);
+        var fabric = store.AddServer(project, "f", Software.Fabric, "1.21.8", 2048);
+
+        var hit = (await Addons.Search(AddonSource.Modrinth, paper, "luckperms"))[0];
+        await Addons.Install(store, paper, AddonSource.Modrinth, hit.Id);
+        var vault = (await Addons.Search(AddonSource.Spigot, paper, "vault")).First(h => h.Title == "Vault");
+        await Addons.Install(store, paper, AddonSource.Spigot, vault.Id);
+        var jar = (await Addons.GitHubJars("https://github.com/EssentialsX/Essentials")).First();
+        await Addons.Download(store, paper, jar.Url, jar.Name);
+        Assert.Equal(3, Addons.Installed(store, paper).Count);
+
+        // Mod Menu's server-side peer: Lithium has no dependencies, Cloth Config needs Fabric API.
+        var mods = await Addons.Search(AddonSource.Modrinth, fabric, "lithium");
+        await Addons.Install(store, fabric, AddonSource.Modrinth, mods[0].Id);
+        Assert.NotEmpty(Addons.Installed(store, fabric));
     }
 
     [Fact]

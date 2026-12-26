@@ -18,6 +18,16 @@ public class Server
     public bool AutoStart { get; set; }
     public List<string> PendingOps { get; set; } = [];
     public List<string> PendingWhitelist { get; set; } = [];
+    public List<Addon> Addons { get; set; } = [];
+}
+
+/// <summary>Where an installed jar came from, to offer updates.</summary>
+public class Addon
+{
+    public string File { get; set; } = "";
+    public AddonSource Source { get; set; }
+    public string Id { get; set; } = "";
+    public string VersionId { get; set; } = "";
 }
 
 public class Setup

@@ -8,7 +8,8 @@ ICONS = {"Play": "play", "Stop": "square", "Restart": "rotate-cw", "Folder": "fo
          "Back": "arrow-left", "Send": "send-horizontal", "Project": "boxes", "Server": "server",
          "Terminal": "terminal", "Close": "x", "Users": "users", "Config": "sliders-horizontal",
          "Settings": "settings", "Java": "coffee", "Network": "network", "Save": "save",
-         "Preset": "bookmark", "Update": "download"}
+         "Preset": "bookmark", "Update": "download", "Plugin": "puzzle", "Mod": "package",
+         "Disable": "circle-pause", "Link": "external-link", "File": "file-plus"}
 
 def to_path(el):
     a, tag = el.attrib, el.tag.split('}')[-1]

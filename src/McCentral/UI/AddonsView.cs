@@ -1,0 +1,328 @@
+using System.Diagnostics;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Avalonia.Media.Imaging;
+using Avalonia.Platform.Storage;
+using Avalonia.Threading;
+using McCentral.Core;
+
+namespace McCentral.UI;
+
+/// <summary>Plugins tab (mods on Fabric and NeoForge).</summary>
+public class AddonsView : DockPanel
+{
+    readonly Store store;
+    readonly Server server;
+    readonly ServerProcess process;
+    readonly StackPanel results = new() { Spacing = 8, Margin = new Thickness(0, 0, 16, 0) };
+    readonly ContentControl toolbar = new();
+    readonly TextBlock status = Kit.Text("", "muted");
+    readonly List<Button> tabs = [];
+    int request;
+
+    public AddonsView(MainWindow window, Server server)
+    {
+        store = window.Store;
+        this.server = server;
+        process = window.ProcessOf(server);
+
+        var menu = Kit.Row(4);
+        var sources = new List<(string Icon, string Name, Action Open)>
+        {
+            (Icons.Plugin, "Instalados", ShowInstalled),
+            (Icons.Network, "Modrinth", () => ShowSearch(AddonSource.Modrinth)),
+        };
+        // Only Modrinth can filter mods by loader and version, so mod servers get no other search.
+        if (server.Software == Software.Paper) sources.Add((Icons.Network, "SpigotMC", () => ShowSearch(AddonSource.Spigot)));
+        if (!Addons.UsesMods(server.Software))
+        {
+            sources.Add((Icons.Link, "GitHub", ShowGitHub));
+            sources.Add((Icons.Link, "BuiltByBit", ShowBuiltByBit));
+        }
+        sources.Add((Icons.File, "URL o archivo", ShowManual));
+
+        foreach (var (icon, name, open) in sources)
+        {
+            Button tab = null!;
+            tab = Kit.Button(icon, name, () => Select(tab, open), "flat");
+            tabs.Add(tab);
+            menu.Children.Add(tab);
+        }
+
+        var top = Kit.Column(10, menu, toolbar, status);
+        top.Margin = new Thickness(0, 0, 0, 8);
+        SetDock(top, Dock.Top);
+        Children.AddRange([top, new ScrollViewer { Content = results }]);
+
+        DragDrop.SetAllowDrop(this, true);
+        Background = Brushes.Transparent; // A panel without background gets no drop events.
+        AddHandler(DragDrop.DropEvent, (_, e) =>
+        {
+            foreach (var file in e.DataTransfer.TryGetFiles() ?? [])
+                if (file.TryGetLocalPath() is { } path) AddLocal(path);
+        });
+        Select(tabs[0], ShowInstalled);
+    }
+
+    void Select(Button tab, Action open)
+    {
+        foreach (var other in tabs) other.Classes.Remove("selected");
+        tab.Classes.Add("selected");
+        request++;
+        results.Children.Clear();
+        toolbar.Content = null;
+        status.Text = "";
+        open();
+    }
+
+    static Border Card(Control content)
+    {
+        var card = new Border { Child = content };
+        card.Classes.Add("card");
+        return card;
+    }
+
+    /// <summary>Runs an install and reports the outcome in the status line.</summary>
+    async Task Run(string doing, Func<Task> work, Button? button = null)
+    {
+        if (button is not null) button.IsEnabled = false;
+        status.Text = doing;
+        try
+        {
+            await work();
+            status.Text = process.State == ServerState.Stopped ? "Listo" : "Listo. Reinicia el servidor para cargarlo.";
+        }
+        catch (IOException) when (process.State != ServerState.Stopped) { status.Text = "El archivo está en uso. Apaga el servidor e inténtalo otra vez."; }
+        catch (Exception e) { status.Text = e.Message; }
+        if (button is not null) button.IsEnabled = true;
+    }
+
+    /// <summary>A search box that acts 300 ms after the user stops typing.</summary>
+    static TextBox Debounced(string placeholder, Action<string> search)
+    {
+        var box = new TextBox { PlaceholderText = placeholder };
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(300) };
+        timer.Tick += (_, _) => { timer.Stop(); search(box.Text?.Trim() ?? ""); };
+        box.TextChanged += (_, _) => { timer.Stop(); timer.Start(); };
+        return box;
+    }
+
+    void ShowInstalled()
+    {
+        results.Children.Clear();
+        var files = Addons.Installed(store, server);
+        if (files.Count == 0) results.Children.Add(Kit.Text(Addons.UsesMods(server.Software) ? "No hay mods instalados" : "No hay plugins instalados", "muted"));
+        toolbar.Content = Kit.Row(8, Kit.Button(Icons.Folder, "Abrir carpeta", () => MainWindow.Explore(Addons.Folder(store, server))));
+
+        foreach (var file in files)
+        {
+            var disabled = file.EndsWith(".disabled");
+            var addon = server.Addons.FirstOrDefault(a => a.File == file);
+            var name = Kit.Column(2, Kit.Text(disabled ? file[..^".disabled".Length] : file),
+                Kit.Text(disabled ? "Desactivado" : addon?.Source.ToString() ?? "Manual", "muted"));
+            var actions = Kit.Row(6);
+            if (addon is { Id.Length: > 0 })
+            {
+                var update = Kit.Button(Icons.Update, "Actualizar", () => { });
+                update.IsVisible = false;
+                update.Click += async (_, _) =>
+                {
+                    await Run("Actualizando...", () => Addons.Install(store, server, addon.Source, addon.Id), update);
+                    ShowInstalled();
+                };
+                actions.Children.Add(update);
+                CheckUpdate(addon, update);
+            }
+            actions.Children.Add(Kit.Button(disabled ? Icons.Play : Icons.Disable, disabled ? "Activar" : "Desactivar",
+                () => Change(() => Addons.SetEnabled(store, server, file, disabled))));
+            var delete = Kit.IconButton(Icons.Trash, "Eliminar permanentemente", () => { }, "danger");
+            // Deleting asks twice on the same button instead of opening a dialog per jar.
+            var armed = false;
+            delete.Click += (_, _) =>
+            {
+                if (armed) { Change(() => Addons.Delete(store, server, file)); return; }
+                armed = true;
+                delete.Content = Kit.Text("¿Eliminar?");
+            };
+            actions.Children.Add(delete);
+            results.Children.Add(Card(Kit.Split(name, actions)));
+        }
+    }
+
+    void Change(Action change)
+    {
+        try { change(); ShowInstalled(); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { status.Text = "El archivo está en uso. Apaga el servidor e inténtalo otra vez."; }
+    }
+
+    async void CheckUpdate(Addon addon, Button update)
+    {
+        try { update.IsVisible = (await Addons.Latest(addon.Source, addon.Id, server)).VersionId != addon.VersionId; }
+        catch (Exception e) { Trace.WriteLine(e); } // Offline or removed upstream: no update to offer.
+    }
+
+    void ShowSearch(AddonSource source)
+    {
+        async void Search(string query)
+        {
+            var current = ++request;
+            status.Text = "Buscando...";
+            try
+            {
+                var hits = await Addons.Search(source, server, query);
+                if (current != request) return;
+                results.Children.Clear();
+                foreach (var hit in hits) results.Children.Add(Result(hit));
+                status.Text = hits.Count == 0 ? "Sin resultados" : "";
+            }
+            catch (Exception e) { if (current == request) status.Text = $"No se pudo buscar: {e.Message}"; }
+        }
+        var box = Debounced($"Buscar en {(source == AddonSource.Spigot ? "SpigotMC" : "Modrinth")}", Search);
+        toolbar.Content = box;
+        Dispatcher.UIThread.Post(() => box.Focus(), DispatcherPriority.Background);
+        Search("");
+    }
+
+    Control Result(Hit hit)
+    {
+        var icon = new Image { Width = 40, Height = 40, Margin = new Thickness(0, 0, 12, 0), VerticalAlignment = VerticalAlignment.Top };
+        if (!string.IsNullOrEmpty(hit.IconUrl)) LoadIcon(icon, hit.IconUrl);
+        var description = new TextBlock { Text = hit.Description, TextWrapping = TextWrapping.Wrap, MaxLines = 2 };
+        description.Classes.Add("muted");
+        var text = Kit.Column(2, Kit.Text(hit.Title), description, Kit.Text($"{hit.Downloads:N0} descargas", "muted"));
+
+        var actions = Kit.Row(6, Kit.IconButton(Icons.Link, "Ver página", () => Open(hit.PageUrl)));
+        if (hit.Downloadable)
+        {
+            var installed = server.Addons.Any(a => a.Source == hit.Source && a.Id == hit.Id);
+            var install = Kit.Button(Icons.Update, installed ? "Instalado" : "Instalar", () => { }, "primary");
+            install.IsEnabled = !installed;
+            install.Click += async (_, _) =>
+            {
+                await Run($"Instalando {hit.Title}...", () => Addons.Install(store, server, hit.Source, hit.Id), install);
+                install.IsEnabled = !server.Addons.Any(a => a.Source == hit.Source && a.Id == hit.Id);
+            };
+            actions.Children.Add(install);
+        }
+        var row = new DockPanel();
+        DockPanel.SetDock(icon, Dock.Left);
+        DockPanel.SetDock(actions, Dock.Right);
+        row.Children.AddRange([icon, actions, text]);
+        return Card(row);
+    }
+
+    static async void LoadIcon(Image target, string url)
+    {
+        try
+        {
+            var bytes = await Downloads.Http.GetByteArrayAsync(url);
+            using var stream = new MemoryStream(bytes);
+            target.Source = Bitmap.DecodeToWidth(stream, 80);
+        }
+        catch (Exception e) { Trace.WriteLine(e); } // A missing icon is not worth reporting.
+    }
+
+    void ShowGitHub()
+    {
+        var box = Debounced("https://github.com/autor/proyecto", async url =>
+        {
+            var current = ++request;
+            results.Children.Clear();
+            status.Text = "";
+            if (url.Length == 0) return;
+            status.Text = "Buscando...";
+            try
+            {
+                var jars = await Addons.GitHubJars(url);
+                if (current != request) return;
+                status.Text = jars.Count == 0 ? "Ese release no tiene archivos .jar" : "";
+                foreach (var (name, download) in jars)
+                {
+                    var install = Kit.Button(Icons.Update, "Instalar", () => { }, "primary");
+                    install.Click += async (_, _) => await Run($"Instalando {name}...", () => Addons.Download(store, server, download, name), install);
+                    results.Children.Add(Card(Kit.Split(Kit.Text(name), install)));
+                }
+            }
+            catch (Exception e) { if (current == request) status.Text = e.Message; }
+        });
+        toolbar.Content = box;
+    }
+
+    void ShowManual()
+    {
+        var url = new TextBox { PlaceholderText = "https://.../archivo.jar" };
+        var fromUrl = Kit.Button(Icons.Update, "Instalar", () => { }, "primary");
+        fromUrl.Click += async (_, _) =>
+        {
+            if (!Uri.TryCreate(url.Text?.Trim(), UriKind.Absolute, out var address) || address.Scheme is not ("http" or "https"))
+            {
+                status.Text = "Pega la dirección de un archivo .jar";
+                return;
+            }
+            await Run("Descargando...", () => Addons.Download(store, server, address.AbsoluteUri, Uri.UnescapeDataString(Path.GetFileName(address.LocalPath))), fromUrl);
+        };
+        var pick = Kit.Button(Icons.File, "Elegir archivo", () => Pick());
+        var bar = Kit.Split(url, fromUrl);
+        toolbar.Content = Kit.Column(10, bar, pick);
+        results.Children.Add(Kit.Text("También puedes arrastrar un .jar aquí", "muted"));
+    }
+
+    async void Pick()
+    {
+        var files = await TopLevel.GetTopLevel(this)!.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            AllowMultiple = true,
+            FileTypeFilter = [new FilePickerFileType("Java") { Patterns = ["*.jar"] }],
+        });
+        foreach (var file in files)
+            if (file.TryGetLocalPath() is { } path) AddLocal(path);
+    }
+
+    void AddLocal(string path)
+    {
+        try
+        {
+            var name = Addons.AddFile(store, server, path);
+            status.Text = process.State == ServerState.Stopped ? $"{name} instalado" : $"{name} instalado. Reinicia el servidor para cargarlo.";
+        }
+        catch (Exception e) { status.Text = e.Message; }
+    }
+
+    /// <summary>BuiltByBit only allows downloads from your signed-in browser, so McCentral picks up the file.</summary>
+    void ShowBuiltByBit()
+    {
+        toolbar.Content = Kit.Row(8, Kit.Button(Icons.Link, "Abrir BuiltByBit", () => Open("https://builtbybit.com/account/purchased-resources"), "primary"));
+        var downloads = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
+        var current = request;
+        var drawn = "";
+
+        void Draw()
+        {
+            var jars = Directory.Exists(downloads)
+                ? new DirectoryInfo(downloads).GetFiles("*.jar").Where(f => f.LastWriteTime > DateTime.Now.AddDays(-1))
+                    .OrderByDescending(f => f.LastWriteTime).ToList()
+                : [];
+            var key = string.Join('|', jars.Select(f => f.Name));
+            if (key == drawn && results.Children.Count > 0) return;
+            drawn = key;
+            results.Children.Clear();
+            results.Children.Add(Kit.Text(jars.Count == 0 ? "Aquí aparecerá el .jar que descargues" : "Descargados en las últimas 24 horas", "muted"));
+            foreach (var jar in jars)
+                results.Children.Add(Card(Kit.Split(Kit.Text(jar.Name), Kit.Button(Icons.Update, "Instalar", () => AddLocal(jar.FullName), "primary"))));
+        }
+
+        Draw();
+        DispatcherTimer.Run(() =>
+        {
+            // Stops once another source is selected or the tab is closed.
+            if (current != request || VisualRoot is null) return false;
+            Draw();
+            return true;
+        }, TimeSpan.FromSeconds(2));
+    }
+
+    static void Open(string url) => Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
+}

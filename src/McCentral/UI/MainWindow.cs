@@ -223,7 +223,8 @@ public class MainWindow : Window
             Kit.Text(Describe(s, process), "muted")), actions);
 
         var tabs = Kit.Row(4);
-        foreach (var (icon, name) in new[] { (Icons.Terminal, "Consola"), (Icons.Users, "Jugadores"), (Icons.Config, "Configuración") })
+        var addons = Addons.UsesMods(s.Software) ? (Icons.Mod, "Mods") : (Icons.Plugin, "Plugins");
+        foreach (var (icon, name) in new[] { (Icons.Terminal, "Consola"), (Icons.Users, "Jugadores"), addons, (Icons.Config, "Configuración") })
         {
             var button = Kit.Button(icon, name, () => ShowTab(s, name), "flat");
             if (name == tab) button.Classes.Add("selected");
@@ -243,6 +244,7 @@ public class MainWindow : Window
         tab = name;
         content = name switch
         {
+            "Plugins" or "Mods" => new AddonsView(this, s),
             "Jugadores" => new PlayersView(ProcessOf(s), s.Software),
             "Configuración" => new ServerConfigView(this, s),
             _ => new ConsoleView(ProcessOf(s)),
