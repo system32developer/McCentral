@@ -104,6 +104,93 @@ public class CoreTests
     }
 
     [Fact]
+    public void Properties_are_edited_in_place()
+    {
+        var result = Config.SetProperties(["#c", "motd=old", "level-seed=1"],
+            new Dictionary<string, string> { ["motd"] = "a\nb", ["gamemode"] = "creative" });
+        Assert.Equal(["#c", "motd=a\\nb", "level-seed=1", "gamemode=creative"], result);
+        Assert.Equal("a\nb", Config.ReadProperties(result)["motd"]);
+    }
+
+    [Theory]
+    [InlineData("[10:00:00 INFO]: Steve joined the game", "Steve", true)]
+    [InlineData("[10:00:00] [Server thread/INFO]: Steve left the game", "Steve", false)]
+    [InlineData("\u001b[32m[10:00:00] [Server thread/INFO] [minecraft/MinecraftServer]: Alex joined the game", "Alex", true)]
+    [InlineData("[10:00:00 INFO]: [connected player] Steve (/127.0.0.1:5) has connected", "Steve", true)]
+    public void Player_events_are_read_from_the_log(string line, string name, bool joined) =>
+        Assert.Equal((name, joined), Config.PlayerEvent(line));
+
+    [Theory]
+    [InlineData("[10:00:00 INFO]: <Bob> Steve joined the game")]
+    [InlineData("[10:00:00 INFO]: [Not Secure] <Bob> x]: Steve joined the game")]
+    public void Chat_cannot_fake_a_join(string line) => Assert.Null(Config.PlayerEvent(line));
+
+    [Fact]
+    public void Network_links_velocity_and_paper()
+    {
+        var toml = Config.LinkVelocity("bind = \"x\"\nplayer-info-forwarding-mode = \"NONE\"\n[servers]\nold = \"a\"\ntry = [\"old\"]\n[forced-hosts]\n\"h\" = [\"old\"]\n[advanced]\nk = 1",
+            [("survival", 25566), ("lobby", 25565)]);
+        Assert.DoesNotContain("old", toml);
+        Assert.Contains("player-info-forwarding-mode = \"modern\"", toml);
+        Assert.Contains("try = [\"lobby\", \"survival\"]", toml);
+        Assert.Contains("[advanced]\nk = 1", toml);
+
+        var yaml = Config.LinkPaper("other:\n  enabled: false\nproxies:\n  bungee-cord:\n    online-mode: true\n  velocity:\n    enabled: false\n    online-mode: true\n    secret: ''\nz: 1", "ab'c");
+        Assert.Contains("other:\n  enabled: false", yaml);
+        Assert.Contains("    enabled: true\n    online-mode: true\n    secret: 'ab''c'", yaml);
+    }
+
+    [Fact]
+    public void Preset_carries_properties_names_and_jars_to_a_new_server()
+    {
+        var store = NewStore();
+        var project = store.AddProject("p");
+        var source = store.AddServer(project, "a", Software.Paper, "1.21.8", 2048);
+        Directory.CreateDirectory(Path.Combine(store.ServerDir(source), "plugins"));
+        File.WriteAllText(Path.Combine(store.ServerDir(source), "plugins", "x.jar"), "jar");
+        var setup = Setups.Read(store, source);
+        setup.Properties["gamemode"] = "creative";
+        setup.Ops = ["Steve"];
+        Setups.Apply(store, source, setup, null);
+        var preset = Setups.SaveAsPreset(store, source, "base");
+
+        var target = store.AddServer(project, "b", Software.Paper, "1.21.8", 4096);
+        target.Port = 25599;
+        Setups.ApplyPreset(store, target, preset);
+
+        var properties = File.ReadAllText(Path.Combine(store.ServerDir(target), "server.properties"));
+        Assert.Contains("gamemode=creative", properties);
+        Assert.Contains("server-port=25599", properties);
+        Assert.Equal(["Steve"], target.PendingOps);
+        Assert.Equal(4096, target.RamMb);
+        Assert.True(File.Exists(Path.Combine(store.ServerDir(target), "plugins", "x.jar")));
+    }
+
+    /// <summary>Boots a real proxy and Paper server behind it. Set MCC_NET to a scratch folder to run it.</summary>
+    [Fact]
+    public async Task Smoke_network_links_and_both_boot()
+    {
+        if (Environment.GetEnvironmentVariable("MCC_NET") is not { Length: > 0 } root) return;
+        var store = new Store(root);
+        var project = store.AddProject("net");
+        var proxy = store.AddServer(project, "Proxy", Software.Velocity, (await Catalog.Versions(Software.Velocity))[0].Id, 512);
+        var lobby = store.AddServer(project, "Lobby", Software.Paper, "26.3", 1024);
+        (proxy.Port, lobby.Port) = (25810, 25811);
+        lobby.PendingOps.Add("Steve");
+        var processes = new Dictionary<Server, ServerProcess> { [proxy] = new(store, proxy), [lobby] = new(store, lobby) };
+
+        await Network.Link(store, project, s => processes[s], new Progress<string>(_ => { }));
+        foreach (var process in processes.Values) await process.Start();
+        for (var i = 0; i < 1200 && processes.Values.Any(p => p.State == ServerState.Starting); i++) await Task.Delay(100);
+        var states = processes.Values.Select(p => p.State).ToList();
+        await Task.Delay(4000);
+        foreach (var process in processes.Values) await process.Stop();
+        foreach (var (server, process) in processes) File.WriteAllLines(Path.Combine(root, server.Name + ".log"), process.History());
+        Assert.All(states, state => Assert.Equal(ServerState.Running, state));
+        Assert.Empty(lobby.PendingOps);
+    }
+
+    [Fact]
     public void Ansi_and_section_codes_become_colored_spans()
     {
         var spans = Ansi.Parse("a \u001b[31mred\u001b[0m §agreen§r end \u001b[38;2;1;2;3mrgb");

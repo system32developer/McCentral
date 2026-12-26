@@ -1,7 +1,5 @@
 using Avalonia.Controls;
 using Avalonia.Layout;
-using Velopack;
-using Velopack.Sources;
 
 namespace McCentral.UI;
 
@@ -31,19 +29,8 @@ public class SplashWindow : Window
         var minimum = Task.Delay(900);
         try
         {
-            var manager = new UpdateManager(new GithubSource("https://github.com/system32developer/McCentral", null, false));
-            if (manager.IsInstalled)
-            {
-                status.Text = "Buscando actualizaciones...";
-                var update = await manager.CheckForUpdatesAsync().WaitAsync(TimeSpan.FromSeconds(8));
-                if (update is not null)
-                {
-                    await manager.DownloadUpdatesAsync(update, p =>
-                        Avalonia.Threading.Dispatcher.UIThread.Post(() => status.Text = $"Actualizando... {p}%"));
-                    manager.ApplyUpdatesAndRestart(update);
-                }
-                status.Text = "Iniciando...";
-            }
+            await Core.Updater.Update(text => Avalonia.Threading.Dispatcher.UIThread.Post(() => status.Text = text));
+            status.Text = "Iniciando...";
         }
         catch (Exception e)
         {

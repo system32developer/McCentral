@@ -20,7 +20,14 @@ public class Store
             : new AppData();
     }
 
+    readonly object saveLock = new();
+
     public void Save()
+    {
+        lock (saveLock) Write();
+    }
+
+    void Write()
     {
         // Write aside and swap so a crash never leaves a truncated data.json.
         var temp = DataFile + ".tmp";

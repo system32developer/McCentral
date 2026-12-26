@@ -10,12 +10,14 @@ public class ServerProcess(Store store, Server server)
     const int MaxLines = 3000;
     readonly Queue<string> lines = new();
     Process? process;
+    readonly HashSet<string> players = new(StringComparer.OrdinalIgnoreCase);
 
     public ServerState State { get; private set; }
     public string Status { get; private set; } = "";
     public event Action<string>? Line;
     public event Action? Changed;
 
+    public string[] Players() { lock (players) return players.Order().ToArray(); }
     public string[] History() { lock (lines) return lines.ToArray(); }
 
     void Append(string line)
@@ -62,6 +64,7 @@ public class ServerProcess(Store store, Server server)
             process.Exited += (_, _) =>
             {
                 Append($"Proceso terminado (código {process.ExitCode}).");
+                lock (players) players.Clear();
                 Set(ServerState.Stopped);
             };
             Set(ServerState.Starting);
@@ -82,7 +85,30 @@ public class ServerProcess(Store store, Server server)
         if (line is null) return;
         Append(line);
         // Both Minecraft and Velocity print "Done (1.234s)!" once they accept players.
-        if (State == ServerState.Starting && line.Contains("Done (")) Set(ServerState.Running);
+        if (State == ServerState.Starting && line.Contains("Done ("))
+        {
+            Set(ServerState.Running);
+            ApplyPendingNames();
+        }
+        if (Config.PlayerEvent(line) is { } change)
+        {
+            lock (players)
+            {
+                if (change.Joined) players.Add(change.Name);
+                else players.Remove(change.Name);
+            }
+            Changed?.Invoke();
+        }
+    }
+
+    void ApplyPendingNames()
+    {
+        if (server.PendingOps.Count + server.PendingWhitelist.Count == 0) return;
+        foreach (var name in server.PendingOps.Where(Config.IsPlayerName)) Send($"op {name}");
+        foreach (var name in server.PendingWhitelist.Where(Config.IsPlayerName)) Send($"whitelist add {name}");
+        server.PendingOps.Clear();
+        server.PendingWhitelist.Clear();
+        store.Save();
     }
 
     public void Send(string command)

@@ -74,6 +74,32 @@ public static class Kit
         return panel;
     }
 
+    /// <summary>Slider in whole gigabytes; the value is read and written in megabytes.</summary>
+    public static (Control View, Func<int> GetMb, Action<int> SetMb) RamSlider(int mb)
+    {
+        // Windows reports slightly less than the installed size, hence the rounding.
+        var total = Math.Max(2, (int)Math.Round(GC.GetGCMemoryInfo().TotalAvailableMemoryBytes / (double)(1L << 30)));
+        var slider = new Slider { Minimum = 1, Maximum = total, TickFrequency = 1, IsSnapToTickEnabled = true };
+        var label = Text("");
+        label.MinWidth = 48;
+        label.TextAlignment = TextAlignment.Right;
+        Avalonia.Automation.AutomationProperties.SetName(slider, "RAM en GB");
+        var touched = false;
+        var value = mb;
+        void Show() => label.Text = $"{value / 1024.0:0.#} GB";
+        slider.Value = mb / 1024.0;
+        slider.ValueChanged += (_, _) => { if (touched) return; value = (int)Math.Round(slider.Value) * 1024; Show(); };
+        Show();
+        return (Split(slider, label), () => value, next =>
+        {
+            touched = true;
+            value = next;
+            slider.Value = next / 1024.0;
+            touched = false;
+            Show();
+        });
+    }
+
     /// <summary>Left content stretches, right content keeps its size.</summary>
     public static DockPanel Split(Control left, Control right)
     {

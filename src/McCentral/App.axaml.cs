@@ -29,8 +29,10 @@ public class App : Application
             return;
         }
         desktop.MainWindow = window;
-        window.Show();
+        var hidden = desktop.Args?.Contains("--startup") == true && window.Store.Data.Settings.StartMinimized;
+        if (!hidden) window.Show();
         splash.Close();
+        window.StartAutoServers();
 
         void Show()
         {
@@ -42,11 +44,10 @@ public class App : Application
         var open = new NativeMenuItem("Abrir");
         open.Click += (_, _) => Show();
         var exit = new NativeMenuItem("Salir");
-        exit.Click += async (_, _) =>
+        exit.Click += (_, _) =>
         {
             exit.IsEnabled = false;
-            await window.StopAll();
-            desktop.Shutdown();
+            window.Quit();
         };
         var tray = new TrayIcon
         {

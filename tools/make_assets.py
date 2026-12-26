@@ -6,7 +6,9 @@ from PIL import Image, ImageDraw
 ICONS = {"Play": "play", "Stop": "square", "Restart": "rotate-cw", "Folder": "folder-open",
          "Trash": "trash-2", "Plus": "plus", "Remove": "eye-off", "Restore": "archive-restore",
          "Back": "arrow-left", "Send": "send-horizontal", "Project": "boxes", "Server": "server",
-         "Terminal": "terminal", "Close": "x"}
+         "Terminal": "terminal", "Close": "x", "Users": "users", "Config": "sliders-horizontal",
+         "Settings": "settings", "Java": "coffee", "Network": "network", "Save": "save",
+         "Preset": "bookmark", "Update": "download"}
 
 def to_path(el):
     a, tag = el.attrib, el.tag.split('}')[-1]

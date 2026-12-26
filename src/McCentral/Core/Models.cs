@@ -15,6 +15,31 @@ public class Server
     public int JavaMajor { get; set; }
     public bool Installed { get; set; }
     public bool Removed { get; set; }
+    public bool AutoStart { get; set; }
+    public List<string> PendingOps { get; set; } = [];
+    public List<string> PendingWhitelist { get; set; } = [];
+}
+
+public class Setup
+{
+    public int RamMb { get; set; } = 2048;
+    public Dictionary<string, string> Properties { get; set; } = [];
+    public List<string> Ops { get; set; } = [];
+    public List<string> Whitelist { get; set; } = [];
+}
+
+public class Preset : Setup
+{
+    public string Name { get; set; } = "";
+    public string Folder { get; set; } = "";
+    public Software Software { get; set; }
+    public bool Removed { get; set; }
+}
+
+public class Settings
+{
+    public bool CloseToTray { get; set; } = true;
+    public bool StartMinimized { get; set; }
 }
 
 public class Project
@@ -28,6 +53,8 @@ public class Project
 public class AppData
 {
     public List<Project> Projects { get; set; } = [];
+    public List<Preset> Presets { get; set; } = [];
+    public Settings Settings { get; set; } = new();
 }
 
 [JsonSourceGenerationOptions(WriteIndented = true, UseStringEnumConverter = true)]

@@ -12,6 +12,8 @@ namespace McCentral.UI;
 public class MainWindow : Window
 {
     readonly Store store = new(Store.DefaultRoot);
+    public Store Store => store;
+    public bool AnyRunning => processes.Values.Any(p => p.State != ServerState.Stopped);
     readonly Dictionary<Server, ServerProcess> processes = [];
     readonly StackPanel sidebar = new() { Spacing = 4, Margin = new Thickness(10) };
     readonly ContentControl page = new() { Margin = new Thickness(20) };
@@ -19,8 +21,10 @@ public class MainWindow : Window
 
     Project? project;
     Server? server;
-    ConsoleView? console;
+    Control? content;
     DockPanel? serverPage;
+    SettingsPage? settings;
+    string tab = "Consola";
     bool refreshPending;
 
     public MainWindow()
@@ -52,14 +56,41 @@ public class MainWindow : Window
         if (e.CloseReason == WindowCloseReason.WindowClosing && !e.IsProgrammatic)
         {
             e.Cancel = true;
-            Hide();
+            if (store.Data.Settings.CloseToTray) Hide();
+            else Quit();
         }
         base.OnClosing(e);
     }
 
     public Task StopAll() => Task.WhenAll(processes.Values.Select(p => p.Stop()));
 
-    ServerProcess Process(Server s)
+    public async void Quit()
+    {
+        Hide();
+        await StopAll();
+        (Application.Current!.ApplicationLifetime as Avalonia.Controls.ApplicationLifetimes.IClassicDesktopStyleApplicationLifetime)?.Shutdown();
+    }
+
+    public void StartAutoServers()
+    {
+        foreach (var s in store.Data.Projects.Where(p => !p.Removed).SelectMany(p => p.Servers).Where(s => s.AutoStart && !s.Removed))
+            _ = ProcessOf(s).Start();
+    }
+
+    async void LinkNetwork(Project p)
+    {
+        var status = new TextBlock { Text = "Conectando la red...", Width = 360, TextWrapping = TextWrapping.Wrap };
+        Dialog(status);
+        try
+        {
+            var progress = new Progress<string>(text => status.Text = text);
+            await Network.Link(store, p, ProcessOf, progress);
+            Message("Red conectada. Entra por el puerto del proxy.");
+        }
+        catch (Exception e) { Message($"No se pudo conectar la red: {e.Message}"); }
+    }
+
+    public ServerProcess ProcessOf(Server s)
     {
         if (processes.TryGetValue(s, out var existing)) return existing;
         var process = new ServerProcess(store, s);
@@ -67,7 +98,7 @@ public class MainWindow : Window
         return processes[s] = process;
     }
 
-    bool IsBusy(Server s) => Process(s).State != ServerState.Stopped;
+    bool IsBusy(Server s) => ProcessOf(s).State != ServerState.Stopped;
 
     void QueueRefresh()
     {
@@ -81,13 +112,13 @@ public class MainWindow : Window
         }, TimeSpan.FromMilliseconds(200)));
     }
 
-    void Refresh()
+    public void Refresh()
     {
         DrawSidebar();
-        page.Content = server is not null ? ServerPage(server) : project is not null ? ProjectPage(project) : EmptyPage();
+        page.Content = settings is not null ? settings : server is not null ? ServerPage(server) : project is not null ? ProjectPage(project) : EmptyPage();
     }
 
-    void DrawSidebar()
+    public void DrawSidebar()
     {
         sidebar.Children.Clear();
         var brand = Kit.Row(10, Kit.Logo(28), Kit.Text("McCentral", "title"));
@@ -97,21 +128,15 @@ public class MainWindow : Window
         foreach (var p in store.Data.Projects.Where(p => !p.Removed))
         {
             var button = SideButton(Icons.Project, p.Name, () => Open(p, null));
-            if (p == project) button.Classes.Add("selected");
+            if (p == project && settings is null) button.Classes.Add("selected");
             sidebar.Children.Add(button);
         }
         sidebar.Children.Add(SideButton(Icons.Plus, "Nuevo proyecto", NewProject));
 
-        var removed = store.Data.Projects.Where(p => p.Removed).ToList();
-        if (removed.Count == 0) return;
-        var list = Kit.Column(4);
-        foreach (var p in removed)
-            list.Children.Add(Kit.Split(Kit.Text(p.Name), Kit.Row(2,
-                Kit.IconButton(Icons.Restore, "Restaurar", () => { store.SetRemoved(p, false); Open(p, null); }, "flat"),
-                Kit.IconButton(Icons.Trash, "Eliminar permanentemente", () => Confirm(
-                    $"Se borrarán el proyecto {p.Name}, sus servidores y sus mundos. No se puede deshacer.", "Eliminar",
-                    () => { store.DeletePermanently(p); Refresh(); }), "flat"))));
-        sidebar.Children.Add(new Expander { Header = $"Quitados ({removed.Count})", Content = list, HorizontalAlignment = HorizontalAlignment.Stretch, Margin = new Thickness(0, 16, 0, 0) });
+        var gear = SideButton(Icons.Settings, "Ajustes", () => { settings = new SettingsPage(this); Refresh(); });
+        gear.Margin = new Thickness(0, 16, 0, 0);
+        if (settings is not null) gear.Classes.Add("selected");
+        sidebar.Children.Add(gear);
     }
 
     static Button SideButton(string icon, string text, Action click)
@@ -123,11 +148,12 @@ public class MainWindow : Window
 
     void Open(Project? p, Server? s)
     {
+        settings = null;
         project = p;
         server = s;
-        console = s is null ? null : new ConsoleView(Process(s));
         serverPage = null;
-        Refresh();
+        if (s is not null) ShowTab(s, "Consola");
+        else Refresh();
     }
 
     Control EmptyPage()
@@ -142,10 +168,13 @@ public class MainWindow : Window
     Control ProjectPage(Project p)
     {
         var servers = p.Servers.Where(s => !s.Removed).ToList();
-        var header = Kit.Split(Kit.Text(p.Name, "title"), Kit.Row(8,
+        var network = Kit.Button(Icons.Network, "Conectar red", () => LinkNetwork(p));
+        ToolTip.SetTip(network, "Une los servidores Paper al proxy Velocity");
+        network.IsVisible = servers.Any(s => s.Software == Software.Velocity) && servers.Any(s => s.Software == Software.Paper);
+        var header = Kit.Split(Kit.Text(p.Name, "title"), Kit.Row(8, network,
             Kit.Button(Icons.Plus, "Servidor", () => NewServer(p), "primary"),
-            Kit.Button(Icons.Play, "Encender todos", () => { foreach (var s in servers) _ = Process(s).Start(); }),
-            Kit.Button(Icons.Stop, "Apagar todos", () => { foreach (var s in servers) _ = Process(s).Stop(); }),
+            Kit.Button(Icons.Play, "Encender todos", () => { foreach (var s in servers) _ = ProcessOf(s).Start(); }),
+            Kit.Button(Icons.Stop, "Apagar todos", () => { foreach (var s in servers) _ = ProcessOf(s).Stop(); }),
             Kit.IconButton(Icons.Folder, "Abrir carpeta", () => Explore(store.ProjectDir(p))),
             Kit.IconButton(Icons.Remove, "Quitar proyecto", () =>
             {
@@ -157,17 +186,6 @@ public class MainWindow : Window
         var list = Kit.Column(8);
         foreach (var s in servers) list.Children.Add(ServerRow(p, s));
 
-        var removed = p.Servers.Where(s => s.Removed).ToList();
-        if (removed.Count > 0)
-        {
-            var hidden = Kit.Column(4);
-            foreach (var s in removed)
-                hidden.Children.Add(Kit.Split(Kit.Text(s.Name), Kit.Row(4,
-                    Kit.Button(Icons.Restore, "Restaurar", () => { store.SetRemoved(s, false); Refresh(); }),
-                    Kit.Button(Icons.Trash, "Eliminar permanentemente", () => DeleteServer(p, s), "danger"))));
-            list.Children.Add(new Expander { Header = $"Quitados ({removed.Count})", Content = hidden, HorizontalAlignment = HorizontalAlignment.Stretch, Margin = new Thickness(0, 16, 0, 0) });
-        }
-
         header.Margin = new Thickness(0, 0, 0, 16);
         DockPanel.SetDock(header, Dock.Top);
         return new DockPanel { Children = { header, new ScrollViewer { Content = list } } };
@@ -175,7 +193,7 @@ public class MainWindow : Window
 
     Control ServerRow(Project p, Server s)
     {
-        var process = Process(s);
+        var process = ProcessOf(s);
         var name = Kit.Column(2, Kit.Text(s.Name), Kit.Text(Describe(s, process), "muted"));
         name.VerticalAlignment = VerticalAlignment.Center;
         var actions = Controls(s);
@@ -192,10 +210,10 @@ public class MainWindow : Window
         return card;
     }
 
-    /// <summary>Only the header is rebuilt on state changes, so the console keeps focus and scroll.</summary>
+    /// <summary>Only the header is rebuilt on state changes, so the tab content keeps focus and scroll.</summary>
     Control ServerPage(Server s)
     {
-        var process = Process(s);
+        var process = ProcessOf(s);
         var actions = Controls(s);
         actions.Children.Add(Kit.Button(Icons.Folder, "Archivos", () => Explore(store.ServerDir(s))));
         var header = Kit.Split(Kit.Row(10,
@@ -203,17 +221,39 @@ public class MainWindow : Window
             Kit.Dot(StateColor(process.State)),
             Kit.Text(s.Name, "title"),
             Kit.Text(Describe(s, process), "muted")), actions);
-        header.Margin = new Thickness(0, 0, 0, 16);
-        DockPanel.SetDock(header, Dock.Top);
 
-        if (serverPage is null) serverPage = new DockPanel { Children = { header, console! } };
-        else serverPage.Children[0] = header;
+        var tabs = Kit.Row(4);
+        foreach (var (icon, name) in new[] { (Icons.Terminal, "Consola"), (Icons.Users, "Jugadores"), (Icons.Config, "Configuración") })
+        {
+            var button = Kit.Button(icon, name, () => ShowTab(s, name), "flat");
+            if (name == tab) button.Classes.Add("selected");
+            tabs.Children.Add(button);
+        }
+        var top = Kit.Column(12, header, tabs);
+        top.Margin = new Thickness(0, 0, 0, 12);
+        DockPanel.SetDock(top, Dock.Top);
+
+        if (serverPage is null) serverPage = new DockPanel { Children = { top, content! } };
+        else serverPage.Children[0] = top;
         return serverPage;
+    }
+
+    void ShowTab(Server s, string name)
+    {
+        tab = name;
+        content = name switch
+        {
+            "Jugadores" => new PlayersView(ProcessOf(s), s.Software),
+            "Configuración" => new ServerConfigView(this, s),
+            _ => new ConsoleView(ProcessOf(s)),
+        };
+        serverPage = null;
+        Refresh();
     }
 
     StackPanel Controls(Server s)
     {
-        var process = Process(s);
+        var process = ProcessOf(s);
         if (process.State == ServerState.Stopped)
             return Kit.Row(6, Kit.IconButton(Icons.Play, "Encender", () => _ = process.Start(), "primary"));
 
@@ -243,34 +283,38 @@ public class MainWindow : Window
         return $"{s.Software} {s.Version}  ·  puerto {s.Port}  ·  {s.RamMb / 1024.0:0.#} GB  ·  {state}";
     }
 
-    void NewProject()
+    void NewProject() => Ask("Nuevo proyecto", "MistiRP", name => Open(store.AddProject(name), null));
+
+    /// <summary>One-field dialog; Enter accepts.</summary>
+    public void Ask(string title, string placeholder, Action<string> accept)
     {
-        var name = new TextBox { PlaceholderText = "MistiRP" };
+        var name = new TextBox { PlaceholderText = placeholder };
         void Create()
         {
             if (string.IsNullOrWhiteSpace(name.Text)) return;
             overlay.IsVisible = false;
-            Open(store.AddProject(name.Text), null);
+            accept(name.Text.Trim());
         }
         name.KeyDown += (_, e) => { if (e.Key == Key.Enter) Create(); };
         var buttons = Kit.Row(8, Kit.Button(null, "Cancelar", () => overlay.IsVisible = false), Kit.Button(Icons.Plus, "Crear", Create, "primary"));
         buttons.HorizontalAlignment = HorizontalAlignment.Right;
-        var form = Kit.Column(12, Kit.Text("Nuevo proyecto", "title"), name, buttons);
+        var form = Kit.Column(12, Kit.Text(title, "title"), name, buttons);
         form.Width = 360;
         Dialog(form);
         Dispatcher.UIThread.Post(() => name.Focus(), DispatcherPriority.Background);
     }
 
-    void NewServer(Project p) => Dialog(new NewServerForm(
-        (name, software, version, ram) =>
+    void NewServer(Project p) => Dialog(new NewServerForm(store.Data.Presets.Where(x => !x.Removed).ToList(),
+        (name, software, version, ram, preset) =>
         {
             overlay.IsVisible = false;
             var port = Installer.FreePort(store.Data.Projects.SelectMany(x => x.Servers), software);
             var created = store.AddServer(p, name, software, version, ram);
             created.Port = port;
+            if (preset is not null) Setups.ApplyPreset(store, created, preset);
             store.Save();
             Open(p, created);
-            _ = Process(created).Start();
+            _ = ProcessOf(created).Start();
         },
         () => overlay.IsVisible = false));
 
@@ -299,7 +343,7 @@ public class MainWindow : Window
         });
     }
 
-    void Confirm(string text, string action, Action yes)
+    public void Confirm(string text, string action, Action yes)
     {
         var buttons = Kit.Row(8,
             Kit.Button(null, "Cancelar", () => overlay.IsVisible = false),
@@ -308,7 +352,7 @@ public class MainWindow : Window
         Dialog(Kit.Column(16, new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, Width = 360 }, buttons));
     }
 
-    void Message(string text)
+    public void Message(string text)
     {
         var ok = Kit.Button(null, "Entendido", () => overlay.IsVisible = false);
         ok.HorizontalAlignment = HorizontalAlignment.Right;
@@ -324,7 +368,7 @@ public class MainWindow : Window
         overlay.IsVisible = true;
     }
 
-    static void Explore(string dir)
+    public static void Explore(string dir)
     {
         Directory.CreateDirectory(dir);
         System.Diagnostics.Process.Start(new ProcessStartInfo(dir) { UseShellExecute = true });
