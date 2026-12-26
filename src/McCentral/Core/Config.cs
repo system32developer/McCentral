@@ -27,6 +27,24 @@ public static partial class Config
     static string Escape(string value) => value.Replace("\\", "\\\\").Replace("\r", "").Replace("\n", "\\n");
     static string Unescape(string value) => Regex.Replace(value, @"\\(.)", m => m.Groups[1].Value == "n" ? "\n" : m.Groups[1].Value);
 
+    // A running server keeps some of its files open, so they are read and written sharing access.
+    public static string[] ReadLines(string file)
+    {
+        using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        using var reader = new StreamReader(stream);
+        var lines = new List<string>();
+        while (reader.ReadLine() is { } line) lines.Add(line);
+        return [.. lines];
+    }
+
+    public static void WriteLines(string file, IEnumerable<string> lines)
+    {
+        using var stream = new FileStream(file, FileMode.OpenOrCreate, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete);
+        stream.SetLength(0);
+        using var writer = new StreamWriter(stream);
+        foreach (var line in lines) writer.WriteLine(line);
+    }
+
     public static bool IsPlayerName(string name) => PlayerName().IsMatch(name);
 
     /// <summary>Returns the player and whether they joined, or null for any other line.</summary>
@@ -55,7 +73,7 @@ public static partial class Config
         if (!File.Exists(file)) return [];
         try
         {
-            using var doc = JsonDocument.Parse(File.ReadAllText(file));
+            using var doc = JsonDocument.Parse(string.Join('\n', ReadLines(file)));
             return doc.RootElement.EnumerateArray().Select(e => e.GetProperty("name").GetString()!).ToList();
         }
         catch (JsonException) { return []; }
@@ -64,10 +82,10 @@ public static partial class Config
     public static void RemoveName(string file, string name)
     {
         if (!File.Exists(file)) return;
-        var array = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(file))!.AsArray();
+        var array = System.Text.Json.Nodes.JsonNode.Parse(string.Join('\n', ReadLines(file)))!.AsArray();
         foreach (var entry in array.Where(e => string.Equals((string?)e?["name"], name, StringComparison.OrdinalIgnoreCase)).ToList())
             array.Remove(entry);
-        File.WriteAllText(file, array.ToJsonString());
+        WriteLines(file, [array.ToJsonString()]);
     }
 
     /// <summary>Points velocity.toml at the given backends with modern forwarding.</summary>

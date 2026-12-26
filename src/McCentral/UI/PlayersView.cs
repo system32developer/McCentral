@@ -6,6 +6,8 @@ namespace McCentral.UI;
 
 public class PlayersView : ScrollViewer
 {
+    protected override Type StyleKeyOverride => typeof(ScrollViewer);
+
     public PlayersView(ServerProcess process, Software software)
     {
         var list = Kit.Column(8);

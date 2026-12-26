@@ -7,6 +7,8 @@ namespace McCentral.UI;
 
 public class ServerConfigView : ScrollViewer
 {
+    protected override Type StyleKeyOverride => typeof(ScrollViewer);
+
     public ServerConfigView(MainWindow window, Server server)
     {
         var store = window.Store;

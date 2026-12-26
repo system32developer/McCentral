@@ -17,7 +17,7 @@ public static class Setups
     public static Setup Read(Store store, Server server)
     {
         var file = PropertiesFile(store, server);
-        var current = File.Exists(file) ? Config.ReadProperties(File.ReadAllLines(file)) : [];
+        var current = File.Exists(file) ? Config.ReadProperties(Config.ReadLines(file)) : [];
         return new Setup
         {
             RamMb = server.RamMb,
@@ -37,9 +37,9 @@ public static class Setups
             var values = setup.Properties.ToDictionary();
             values["server-port"] = server.Port.ToString();
             var file = PropertiesFile(store, server);
-            var lines = File.Exists(file) ? File.ReadAllLines(file) : [];
+            var lines = File.Exists(file) ? Config.ReadLines(file) : [];
             Directory.CreateDirectory(store.ServerDir(server));
-            File.WriteAllLines(file, Config.SetProperties(lines, values));
+            Config.WriteLines(file, Config.SetProperties(lines, values));
 
             Sync(server, process, before.Ops, setup.Ops, server.PendingOps, "op", "deop", OpsFile(store, server));
             Sync(server, process, before.Whitelist, setup.Whitelist, server.PendingWhitelist, "whitelist add", "whitelist remove", WhitelistFile(store, server));

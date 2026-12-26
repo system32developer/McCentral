@@ -35,6 +35,7 @@ public class ServerPanel : Border
         var process = window.ProcessOf(Server);
         var actions = window.Controls(Server);
         actions.Children.Add(Kit.IconButton(Icons.Folder, "Abrir archivos", () => MainWindow.Explore(window.Store.ServerDir(Server))));
+        actions.Children.Add(window.ClaudeButton(window.Store.ServerDir(Server)));
         actions.Children.Add(Kit.IconButton(Icons.Close, "Cerrar panel", () => window.ClosePanel(this), "flat"));
         var header = Kit.Split(Kit.Row(8, Kit.Dot(MainWindow.StateColor(process.State)), Kit.Text(Server.Name, "title")), actions);
         var details = Kit.Text(MainWindow.Describe(Server, process), "muted");

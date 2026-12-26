@@ -37,7 +37,7 @@ def to_path(el):
         return "M" + a["points"].strip() + ("Z" if tag == "polygon" else "")
     raise ValueError(tag)
 
-BRANDS = {"BrandModrinth": "modrinth", "BrandSpigot": "spigotmc", "BrandGitHub": "github", "BrandBuiltByBit": "builtbybit"}
+BRANDS = {"BrandModrinth": "modrinth", "BrandSpigot": "spigotmc", "BrandGitHub": "github", "BrandBuiltByBit": "builtbybit", "BrandClaude": "claude"}
 
 def brand(name):
     svg = urllib.request.urlopen(f"https://unpkg.com/simple-icons/icons/{name}.svg", timeout=30).read()

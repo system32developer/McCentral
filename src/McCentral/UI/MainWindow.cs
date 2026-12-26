@@ -250,6 +250,7 @@ public class MainWindow : Window
             Kit.Button(Icons.Play, "Encender todos", () => { foreach (var s in servers) _ = ProcessOf(s).Start(); }),
             Kit.Button(Icons.Stop, "Apagar todos", () => { foreach (var s in servers) _ = ProcessOf(s).Stop(); }),
             Kit.IconButton(Icons.Folder, "Abrir carpeta", () => Explore(store.ProjectDir(p))),
+            ClaudeButton(store.ProjectDir(p)),
             Kit.IconButton(Icons.Remove, "Quitar proyecto", () =>
             {
                 if (p.Servers.Any(IsBusy)) { Message("Apaga los servidores antes de quitar el proyecto."); return; }
@@ -273,6 +274,7 @@ public class MainWindow : Window
         name.VerticalAlignment = VerticalAlignment.Center;
         var actions = Controls(s);
         actions.Children.Add(Kit.IconButton(Icons.Folder, "Abrir archivos", () => Explore(store.ServerDir(s))));
+        actions.Children.Add(ClaudeButton(store.ServerDir(s)));
         actions.Children.Add(Kit.IconButton(Icons.Remove, "Quitar del proyecto", () => RemoveServer(s)));
         actions.Children.Add(Kit.IconButton(Icons.Trash, "Eliminar permanentemente", () => DeleteServer(p, s), "danger"));
 
@@ -401,6 +403,17 @@ public class MainWindow : Window
         card.Padding = new Thickness(20);
         overlay.Child = card;
         overlay.IsVisible = true;
+    }
+
+    public Button ClaudeButton(string folder)
+    {
+        var button = Kit.IconButton(Icons.Folder, "Abrir Claude aquí", () =>
+        {
+            try { DevTools.OpenClaude(folder); }
+            catch (Exception e) { Message(e.Message); }
+        });
+        button.Content = Kit.Brand(Icons.BrandClaude, "#d97757");
+        return button;
     }
 
     public static void Explore(string dir)

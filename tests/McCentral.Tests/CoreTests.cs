@@ -295,6 +295,26 @@ public class CoreTests
     }
 
     [Fact]
+    public void Config_can_be_read_and_saved_while_the_server_holds_its_files()
+    {
+        var store = NewStore();
+        var server = store.AddServer(store.AddProject("p"), "a", Software.Paper, "1.21.8", 2048);
+        var file = Path.Combine(store.ServerDir(server), "server.properties");
+        File.WriteAllText(file, "motd=hi\n");
+        File.WriteAllText(Path.Combine(store.ServerDir(server), "ops.json"), "[{\"name\":\"Steve\"}]");
+        using var held = new FileStream(file, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite);
+        using var ops = new FileStream(Path.Combine(store.ServerDir(server), "ops.json"), FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite);
+
+        var setup = Setups.Read(store, server);
+        Assert.Equal("hi", setup.Properties["motd"]);
+        Assert.Equal(["Steve"], setup.Ops);
+        setup.Properties["motd"] = "bye";
+        setup.Ops = [];
+        Setups.Apply(store, server, setup, null);
+        Assert.Equal("bye", Setups.Read(store, server).Properties["motd"]);
+    }
+
+    [Fact]
     public void Ansi_and_section_codes_become_colored_spans()
     {
         var spans = Ansi.Parse("a \u001b[31mred\u001b[0m §agreen§r end \u001b[38;2;1;2;3mrgb");

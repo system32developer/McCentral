@@ -7,6 +7,17 @@ public static class DevTools
             .SelectMany(dir => names.Select(name => Path.Combine(dir, name)))
             .FirstOrDefault(File.Exists);
 
+    /// <summary>Opens a terminal running Claude Code in a folder.</summary>
+    public static void OpenClaude(string folder)
+    {
+        var claude = OnPath("claude.exe", "claude.cmd") ?? throw new InvalidOperationException("No encontré Claude Code en este PC.");
+        Directory.CreateDirectory(folder);
+        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd.exe", $"/k \"\"{claude}\"\"")
+        {
+            WorkingDirectory = folder, UseShellExecute = true,
+        });
+    }
+
     /// <summary>Newest jar matching a path such as C:\code\x\build\libs\*.jar, skipping sources and javadoc.</summary>
     public static FileInfo? NewestJar(string pattern)
     {

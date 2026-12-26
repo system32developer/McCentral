@@ -34,6 +34,13 @@ public class App : Application
             return;
         }
         desktop.MainWindow = window;
+        Dispatcher.UIThread.UnhandledException += (_, e) =>
+        {
+            e.Handled = true;
+            try { File.AppendAllText(Path.Combine(window.Store.Root, "errors.log"), $"{DateTime.Now:s} {e.Exception}\n\n"); }
+            catch (IOException) { }
+            window.Message($"Algo falló: {e.Exception.Message}");
+        };
         var hidden = background || desktop.Args?.Contains("--startup") == true && window.Store.Data.Settings.StartMinimized;
         if (!hidden) window.Show();
         splash.Close();
