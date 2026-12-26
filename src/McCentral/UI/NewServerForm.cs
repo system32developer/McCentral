@@ -22,10 +22,15 @@ public class NewServerForm : StackPanel
         var software = new ComboBox { ItemsSource = Enum.GetValues<Software>(), SelectedIndex = 0, HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch };
         var version = new ComboBox { HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch, MaxDropDownHeight = 320 };
         var betas = new CheckBox { Content = "Mostrar betas" };
-        var ram = new NumericUpDown { Minimum = 512, Maximum = TotalRamMb(), Value = 2048, Increment = 512, FormatString = "0" };
+        var ram = new Slider { Minimum = 1, Maximum = TotalRamGb(), Value = 2, TickFrequency = 1, IsSnapToTickEnabled = true };
+        var ramLabel = Kit.Text("2 GB");
+        ramLabel.MinWidth = 48;
+        ramLabel.TextAlignment = Avalonia.Media.TextAlignment.Right;
+        Avalonia.Automation.AutomationProperties.SetName(ram, "RAM en GB");
+        ram.ValueChanged += (_, _) => ramLabel.Text = $"{ram.Value} GB";
         var error = Kit.Text("", "muted");
         var confirm = Kit.Button(Icons.Play, "Crear y encender", () =>
-            create(name.Text!.Trim(), (Software)software.SelectedItem!, ((Choice)version.SelectedItem!).Version.Id, (int)(ram.Value ?? 2048)), "primary");
+            create(name.Text!.Trim(), (Software)software.SelectedItem!, ((Choice)version.SelectedItem!).Version.Id, (int)ram.Value * 1024), "primary");
 
         void Validate() => confirm.IsEnabled = !string.IsNullOrWhiteSpace(name.Text) && version.SelectedItem is not null;
 
@@ -41,7 +46,7 @@ public class NewServerForm : StackPanel
         {
             var current = ++request;
             var selected = (Software)software.SelectedItem!;
-            ram.Value = selected == Software.Velocity ? 512 : 2048;
+            ram.Value = selected == Software.Velocity ? 1 : 2;
             versions = [];
             Fill();
             error.Text = "Cargando versiones...";
@@ -73,12 +78,13 @@ public class NewServerForm : StackPanel
             Kit.Text("Nombre"), name,
             Kit.Text("Software"), software,
             Kit.Text("Versión"), version, betas,
-            Kit.Text("RAM (MB)"), ram,
+            Kit.Text("RAM"), Kit.Split(ram, ramLabel),
             error, buttons,
         ]);
         AttachedToVisualTree += (_, _) => name.Focus();
         Load();
     }
 
-    static int TotalRamMb() => (int)(GC.GetGCMemoryInfo().TotalAvailableMemoryBytes / (1024 * 1024));
+    // Windows reports slightly less than the installed size, hence the rounding.
+    static int TotalRamGb() => Math.Max(2, (int)Math.Round(GC.GetGCMemoryInfo().TotalAvailableMemoryBytes / (double)(1L << 30)));
 }

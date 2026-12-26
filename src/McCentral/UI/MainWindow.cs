@@ -240,7 +240,7 @@ public class MainWindow : Window
             ServerState.Stopping => "Apagando...",
             _ => process.Status.Length > 0 ? process.Status : "Apagado",
         };
-        return $"{s.Software} {s.Version}  ·  puerto {s.Port}  ·  {s.RamMb} MB  ·  {state}";
+        return $"{s.Software} {s.Version}  ·  puerto {s.Port}  ·  {s.RamMb / 1024.0:0.#} GB  ·  {state}";
     }
 
     void NewProject()
