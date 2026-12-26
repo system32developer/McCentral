@@ -44,7 +44,7 @@ Al abrir un servidor hay pestañas con icono: Consola, Jugadores, Plugins (Mods 
 
 ## Funciones
 
-**Proyectos y servidores.** Crear servidor: nombre, software (Paper, Fabric, NeoForge, Velocity), versión, RAM, preset. La primera vez se pide aceptar el EULA de Minecraft. El puerto libre se asigna solo.
+**Proyectos y servidores.** Crear servidor: nombre, software (Paper, Fabric, NeoForge, Velocity), versión, RAM, preset. El EULA de Minecraft se acepta automáticamente. El puerto libre se asigna solo.
 
 **Flags de Java.** Flags de Aikar en Paper, Fabric y NeoForge; en Velocity, las que recomienda PaperMC para proxies.
 

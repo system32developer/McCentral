@@ -23,15 +23,11 @@ public class NewServerForm : StackPanel
         var version = new ComboBox { HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch, MaxDropDownHeight = 320 };
         var betas = new CheckBox { Content = "Mostrar betas" };
         var ram = new NumericUpDown { Minimum = 512, Maximum = TotalRamMb(), Value = 2048, Increment = 512, FormatString = "0" };
-        var eula = new CheckBox { Content = "Acepto el EULA de Minecraft" };
-        var eulaLink = new HyperlinkButton { Content = "Leer", NavigateUri = new Uri("https://aka.ms/MinecraftEULA") };
-        var eulaRow = Kit.Row(4, eula, eulaLink);
         var error = Kit.Text("", "muted");
         var confirm = Kit.Button(Icons.Play, "Crear y encender", () =>
             create(name.Text!.Trim(), (Software)software.SelectedItem!, ((Choice)version.SelectedItem!).Version.Id, (int)(ram.Value ?? 2048)), "primary");
 
-        void Validate() => confirm.IsEnabled = !string.IsNullOrWhiteSpace(name.Text) && version.SelectedItem is not null
-            && (eula.IsChecked == true || !eulaRow.IsVisible);
+        void Validate() => confirm.IsEnabled = !string.IsNullOrWhiteSpace(name.Text) && version.SelectedItem is not null;
 
         void Fill()
         {
@@ -45,7 +41,6 @@ public class NewServerForm : StackPanel
         {
             var current = ++request;
             var selected = (Software)software.SelectedItem!;
-            eulaRow.IsVisible = selected != Software.Velocity;
             ram.Value = selected == Software.Velocity ? 512 : 2048;
             versions = [];
             Fill();
@@ -69,7 +64,6 @@ public class NewServerForm : StackPanel
         software.SelectionChanged += (_, _) => Load();
         betas.IsCheckedChanged += (_, _) => Fill();
         name.TextChanged += (_, _) => Validate();
-        eula.IsCheckedChanged += (_, _) => Validate();
         version.SelectionChanged += (_, _) => Validate();
 
         var buttons = Kit.Row(8, Kit.Button(null, "Cancelar", cancel), confirm);
@@ -80,7 +74,7 @@ public class NewServerForm : StackPanel
             Kit.Text("Software"), software,
             Kit.Text("Versión"), version, betas,
             Kit.Text("RAM (MB)"), ram,
-            eulaRow, error, buttons,
+            error, buttons,
         ]);
         AttachedToVisualTree += (_, _) => name.Focus();
         Load();
