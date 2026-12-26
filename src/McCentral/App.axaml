@@ -52,16 +52,35 @@
       <Setter Property="VerticalContentAlignment" Value="Center" />
       <Setter Property="Cursor" Value="Hand" />
     </Style>
+    <!-- Bevel: later shadows draw on top, so the face rim goes first and the bottom ledge last. -->
     <Style Selector="Button /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Background" Value="#4A4A52" />
       <Setter Property="Foreground" Value="#FFFFFF" />
       <Setter Property="BorderBrush" Value="#0C0C0D" />
       <Setter Property="BorderThickness" Value="1" />
-      <Setter Property="BoxShadow" Value="inset 0 -3 0 0 #303036" />
+      <Setter Property="BoxShadow" Value="inset 0 0 0 2 #64646E, inset 0 -7 0 0 #64646E, inset 0 -5 0 0 #2C2C31" />
     </Style>
+    <Style Selector="Button.primary /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="#2F6FB3" />
+      <Setter Property="BoxShadow" Value="inset 0 0 0 2 #4F8FCF, inset 0 -7 0 0 #4F8FCF, inset 0 -5 0 0 #1C4672" />
+    </Style>
+    <Style Selector="Button.danger /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="#8E2F2A" />
+      <Setter Property="BoxShadow" Value="inset 0 0 0 2 #AE4B45, inset 0 -7 0 0 #AE4B45, inset 0 -5 0 0 #551916" />
+    </Style>
+    <!-- Hover, as in the launcher: lighter face, bright rim and a light outer frame. Danger turns orange. -->
     <Style Selector="Button:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="Background" Value="#55555E" />
-      <Setter Property="BorderBrush" Value="#FFFFFF" />
+      <Setter Property="Background" Value="#5C5C66" />
+      <Setter Property="BorderBrush" Value="#C9C9D1" />
+      <Setter Property="BoxShadow" Value="inset 0 0 0 2 #8A8A95, inset 0 -7 0 0 #8A8A95, inset 0 -5 0 0 #35353B" />
+    </Style>
+    <Style Selector="Button.primary:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="#3576BA" />
+      <Setter Property="BoxShadow" Value="inset 0 0 0 2 #7DB7F0, inset 0 -7 0 0 #7DB7F0, inset 0 -5 0 0 #21507F" />
+    </Style>
+    <Style Selector="Button.danger:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="#B4441F" />
+      <Setter Property="BoxShadow" Value="inset 0 0 0 2 #E5805A, inset 0 -7 0 0 #E5805A, inset 0 -5 0 0 #8E1F1A" />
     </Style>
     <Style Selector="Button:pressed /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="BoxShadow" Value="0 0 0 0 Transparent" />
@@ -72,15 +91,6 @@
     </Style>
     <Style Selector="Button:disabled"><Setter Property="Opacity" Value="0.6" /></Style>
 
-    <Style Selector="Button.primary /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="Background" Value="#2F6FB3" />
-      <Setter Property="BoxShadow" Value="inset 0 -3 0 0 #1F4E80" />
-    </Style>
-    <Style Selector="Button.danger /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="Background" Value="#8E2F2A" />
-      <Setter Property="BoxShadow" Value="inset 0 -3 0 0 #5E1D1A" />
-    </Style>
-
     <!-- Navigation rows are flat, with no inner lines; the selected one gets a side marker. -->
     <Style Selector="Button.flat /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Background" Value="Transparent" />
@@ -89,6 +99,7 @@
     </Style>
     <Style Selector="Button.flat:pointerover /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Background" Value="#38383E" />
+      <Setter Property="BoxShadow" Value="0 0 0 0 Transparent" />
     </Style>
     <Style Selector="Button.flat.selected /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Background" Value="#45454C" />
@@ -96,7 +107,11 @@
     </Style>
     <Style Selector="Button.tab.selected /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Background" Value="#2F6FB3" />
-      <Setter Property="BoxShadow" Value="inset 0 -3 0 0 #1F4E80" />
+      <Setter Property="BoxShadow" Value="inset 0 0 0 2 #4F8FCF, inset 0 -7 0 0 #4F8FCF, inset 0 -5 0 0 #1C4672" />
+    </Style>
+    <!-- A server row lights up as a whole card, not as a box inside it. -->
+    <Style Selector="Button.flat.row:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="Transparent" />
     </Style>
 
     <Style Selector="TextBox">
@@ -115,12 +130,12 @@
         <ControlTemplate>
           <Border Background="Transparent">
             <DockPanel>
-              <Border Name="Track" DockPanel.Dock="Right" Width="52" Height="28" Margin="12,0,0,0" Padding="2" VerticalAlignment="Center"
+              <Border Name="Track" DockPanel.Dock="Right" Width="52" Height="28" Padding="2" VerticalAlignment="Center"
                       Background="#111113" BorderBrush="#7A7A84" BorderThickness="2">
                 <Border Name="Knob" Width="20" Height="20" HorizontalAlignment="Left" Background="#A8A8B2"
                         BoxShadow="inset 0 -3 0 0 #66666E" />
               </Border>
-              <ContentPresenter Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}" VerticalAlignment="Center" />
+              <ContentPresenter Margin="0,0,12,0" Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}" VerticalAlignment="Center" />
             </DockPanel>
           </Border>
         </ControlTemplate>
@@ -190,6 +205,10 @@
       <Setter Property="BorderBrush" Value="#0C0C0D" />
       <Setter Property="BorderThickness" Value="1" />
       <Setter Property="Padding" Value="14,12" />
+    </Style>
+    <Style Selector="Border.server:pointerover">
+      <Setter Property="Background" Value="#323237" />
+      <Setter Property="BorderBrush" Value="#7A7A84" />
     </Style>
     <!-- List: settings rows. -->
     <Style Selector="Border.group">

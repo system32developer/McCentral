@@ -292,11 +292,11 @@ public class MainWindow : Window
             HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Left,
             Margin = new Thickness(0, 0, 8, 0),
         };
-        open.Classes.Add("flat");
+        open.Classes.AddRange(["flat", "row"]);
         open.Click += (_, _) => OpenPanel(s);
         Kit.Named(open, $"Abrir {s.Name}, {Describe(s, process)}");
         var card = new Border { Child = Kit.Split(open, actions) };
-        card.Classes.Add("card");
+        card.Classes.AddRange(["card", "server"]);
 
         return card;
     }
