@@ -19,7 +19,7 @@ public class AddonsView : DockPanel
     readonly ServerProcess process;
     readonly StackPanel results = new() { Spacing = 8, Margin = new Thickness(0, 0, 16, 0) };
     readonly ContentControl toolbar = new();
-    readonly TextBlock status = Kit.Text("", "muted");
+    readonly TextBlock status = Kit.Status();
     readonly List<Button> tabs = [];
     int request;
 
@@ -47,7 +47,8 @@ public class AddonsView : DockPanel
         foreach (var (icon, name, open) in sources)
         {
             Button tab = null!;
-            tab = Kit.Button(null, null, () => Select(tab, open), "flat");
+            tab = Kit.Button(null, null, () => Select(tab, open), "tab");
+            Kit.Named(tab, name);
             var logo = Logo(name) ?? Kit.Icon(icon);
             tab.Content = Kit.Row(8, logo, Kit.Text(name));
             tabs.Add(tab);
@@ -114,7 +115,7 @@ public class AddonsView : DockPanel
     /// <summary>A search box that acts 300 ms after the user stops typing.</summary>
     static TextBox Debounced(string placeholder, Action<string> search)
     {
-        var box = new TextBox { PlaceholderText = placeholder };
+        var box = Kit.Named(new TextBox { PlaceholderText = placeholder }, placeholder);
         var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(300) };
         timer.Tick += (_, _) => { timer.Stop(); search(box.Text?.Trim() ?? ""); };
         box.TextChanged += (_, _) => { timer.Stop(); timer.Start(); };
@@ -160,6 +161,7 @@ public class AddonsView : DockPanel
                 if (armed) { Change(() => Addons.Delete(store, server, file)); return; }
                 armed = true;
                 delete.Content = Kit.Text("¿Eliminar?");
+                Kit.Named(delete, $"Confirmar: eliminar {file}");
             };
             actions.Children.Add(delete);
             var picture = new Image { Width = 40, Height = 40 };
@@ -288,7 +290,7 @@ public class AddonsView : DockPanel
 
     void ShowManual()
     {
-        var url = new TextBox { PlaceholderText = "https://.../archivo.jar" };
+        var url = Kit.Named(new TextBox { PlaceholderText = "https://.../archivo.jar" }, "Dirección del archivo .jar");
         var fromUrl = Kit.Button(Icons.Update, "Instalar", () => { }, "primary");
         fromUrl.Click += async (_, _) =>
         {

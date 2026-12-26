@@ -20,12 +20,25 @@ public class SetupFields : StackPanel
         ("white-list", "Whitelist activada", ["true", "false"]),
     ];
 
+    static readonly Dictionary<string, string> OptionNames = new()
+    {
+        ["survival"] = "Supervivencia", ["creative"] = "Creativo", ["adventure"] = "Aventura", ["spectator"] = "Espectador",
+        ["peaceful"] = "Pacífico", ["easy"] = "Fácil", ["normal"] = "Normal", ["hard"] = "Difícil",
+        ["minecraft:normal"] = "Normal", ["minecraft:flat"] = "Plano", ["minecraft:large_biomes"] = "Biomas grandes", ["minecraft:amplified"] = "Amplificado",
+    };
+
+    /// <summary>Shows a Spanish name while server.properties keeps the game's value.</summary>
+    record Option(string Value)
+    {
+        public override string ToString() => OptionNames.GetValueOrDefault(Value, Value);
+    }
+
     readonly Func<int> ramMb;
     readonly List<(string Key, Func<string> Value)> properties = [];
     readonly List<string> ops;
     readonly List<string> whitelist;
 
-    public SetupFields(Setup setup, bool gameServer)
+    public SetupFields(Setup setup, bool gameServer, params Control[] extraRows)
     {
         Spacing = 8;
         ops = [.. setup.Ops];
@@ -33,35 +46,36 @@ public class SetupFields : StackPanel
 
         var ram = Kit.RamSlider(setup.RamMb);
         ramMb = ram.GetMb;
-        Children.AddRange([Kit.Text("RAM"), ram.View]);
+        Children.AddRange([Kit.Text("Rendimiento", "heading"), Kit.Group([Kit.Setting("Memoria RAM", ram.View), .. extraRows])]);
         if (!gameServer) return;
+        var rows = new List<Control>();
 
         foreach (var (key, label, options) in Fields)
         {
             var current = setup.Properties.GetValueOrDefault(key, Setups.DefaultProperties[key]);
             if (options is ["true", "false"])
             {
-                var box = new CheckBox { Content = label, IsChecked = current == "true" };
+                var box = new CheckBox { IsChecked = current == "true" };
                 properties.Add((key, () => box.IsChecked == true ? "true" : "false"));
-                Children.Add(box);
+                rows.Add(Kit.Setting(label, box, 52));
                 continue;
             }
 
-            Children.Add(Kit.Text(label));
             if (options.Length > 0)
             {
                 // Older servers use other names (flat, default); keep whatever they have.
-                var combo = new ComboBox { ItemsSource = options.Union([current]).ToList(), SelectedItem = current, HorizontalAlignment = HorizontalAlignment.Stretch };
-                properties.Add((key, () => (string)combo.SelectedItem!));
-                Children.Add(combo);
+                var combo = new ComboBox { ItemsSource = options.Union([current]).Select(v => new Option(v)).ToList(), SelectedItem = new Option(current), HorizontalAlignment = HorizontalAlignment.Stretch };
+                properties.Add((key, () => ((Option)combo.SelectedItem!).Value));
+                rows.Add(Kit.Setting(label, combo));
             }
             else
             {
                 var box = new TextBox { Text = current };
                 properties.Add((key, () => box.Text ?? ""));
-                Children.Add(box);
+                rows.Add(Kit.Setting(label, box));
             }
         }
+        Children.AddRange([Kit.Text("Juego", "heading"), Kit.Group([.. rows])]);
         Children.Add(Names("Operadores", ops));
         Children.Add(Names("Whitelist", whitelist));
     }
@@ -77,7 +91,7 @@ public class SetupFields : StackPanel
     static Control Names(string title, List<string> names)
     {
         var chips = new WrapPanel { ItemSpacing = 6, LineSpacing = 6 };
-        var input = new TextBox { PlaceholderText = "Nombre del jugador y Enter" };
+        var input = Kit.Named(new TextBox { PlaceholderText = "Nombre del jugador y Enter" }, $"Añadir a {title}");
         void Draw()
         {
             chips.Children.Clear();
@@ -85,6 +99,7 @@ public class SetupFields : StackPanel
             {
                 var chip = Kit.Button(Icons.Close, name, () => { names.Remove(name); Draw(); });
                 ToolTip.SetTip(chip, $"Quitar {name}");
+                Kit.Named(chip, $"Quitar {name}");
                 chips.Children.Add(chip);
             }
         }
@@ -98,6 +113,6 @@ public class SetupFields : StackPanel
             Draw();
         };
         Draw();
-        return Kit.Column(6, Kit.Text(title), input, chips);
+        return Kit.Column(6, Kit.Text(title, "heading"), input, chips);
     }
 }

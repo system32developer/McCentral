@@ -1,17 +1,19 @@
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Shapes;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform;
+using McCentral.Core;
 
 namespace McCentral.UI;
 
 /// <summary>Small factory helpers so views stay readable in plain C#.</summary>
 public static class Kit
 {
-    public static Control Icon(string data, double size = 16, string color = "#e8e9eb") => new Viewbox
+    public static Control Icon(string data, double size = 16, string color = "#FFFFFF") => new Viewbox
     {
         Width = size, Height = size,
         Child = new Canvas
@@ -58,6 +60,8 @@ public static class Kit
         if (icon is not null) content.Children.Add(Icon(icon));
         if (text is not null) content.Children.Add(Text(text));
         var button = new Button { Content = content, VerticalAlignment = VerticalAlignment.Center };
+        // The content is a panel, so screen readers need the name spelled out.
+        if (text is not null) AutomationProperties.SetName(button, text);
         if (style is not null) button.Classes.Add(style);
         button.Click += (_, _) => click();
         return button;
@@ -67,7 +71,7 @@ public static class Kit
     {
         var button = Button(icon, null, click, style);
         ToolTip.SetTip(button, tip);
-        Avalonia.Automation.AutomationProperties.SetName(button, tip);
+        AutomationProperties.SetName(button, tip);
         return button;
     }
 
@@ -94,13 +98,14 @@ public static class Kit
         var label = Text("");
         label.MinWidth = 48;
         label.TextAlignment = TextAlignment.Right;
-        Avalonia.Automation.AutomationProperties.SetName(slider, "RAM en GB");
+        AutomationProperties.SetName(slider, "Memoria RAM en GB");
         var touched = false;
         var value = mb;
         void Show() => label.Text = $"{value / 1024.0:0.#} GB";
         slider.Value = mb / 1024.0;
         slider.ValueChanged += (_, _) => { if (touched) return; value = (int)Math.Round(slider.Value) * 1024; Show(); };
         Show();
+        label.Margin = new Thickness(10, 0, 0, 0);
         return (Split(slider, label), () => value, next =>
         {
             touched = true;
@@ -121,5 +126,52 @@ public static class Kit
         return panel;
     }
 
-    public static Control Dot(string color) => new Ellipse { Width = 10, Height = 10, Fill = Brush.Parse(color), Margin = new Thickness(0, 0, 4, 0) };
+    /// <summary>Square status light. Stopped is hollow, so the state does not depend on color alone.</summary>
+    public static Control Dot(ServerState state) => new Rectangle
+    {
+        Width = 10, Height = 10, Margin = new Thickness(0, 0, 4, 0), VerticalAlignment = VerticalAlignment.Center,
+        Stroke = Brush.Parse(state == ServerState.Stopped ? "#BDBDC4" : state == ServerState.Running ? "#55C66A" : "#F0B232"), StrokeThickness = 2,
+        Fill = state == ServerState.Stopped ? Brushes.Transparent : Brush.Parse(state == ServerState.Running ? "#55C66A" : "#F0B232"),
+    };
+
+    /// <summary>A status line that screen readers announce when it changes.</summary>
+    public static TextBlock Status()
+    {
+        var block = new TextBlock { TextWrapping = TextWrapping.Wrap };
+        block.Classes.Add("muted");
+        AutomationProperties.SetLiveSetting(block, AutomationLiveSetting.Polite);
+        return block;
+    }
+
+    public static T Named<T>(T control, string name) where T : Control
+    {
+        AutomationProperties.SetName(control, name);
+        return control;
+    }
+
+    /// <summary>One settings row: label on the left, control on the right.</summary>
+    public static Control Setting(string label, Control control, double width = 260)
+    {
+        AutomationProperties.SetName(control, label);
+        control.Width = width;
+        control.VerticalAlignment = VerticalAlignment.Center;
+        var row = Split(Text(label), control);
+        row.MinHeight = 52;
+        row.Margin = new Thickness(14, 0);
+        return row;
+    }
+
+    /// <summary>A sunken box holding rows separated by a line.</summary>
+    public static Border Group(params Control[] rows)
+    {
+        var column = new StackPanel();
+        foreach (var row in rows)
+        {
+            if (column.Children.Count > 0) column.Children.Add(new Border { Height = 2, Background = Brush.Parse("#0C0C0D") });
+            column.Children.Add(row);
+        }
+        var box = new Border { Child = column };
+        box.Classes.Add("group");
+        return box;
+    }
 }

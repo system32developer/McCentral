@@ -17,7 +17,9 @@ public class MainWindow : Window
     readonly Dictionary<Server, ServerProcess> processes = [];
     readonly StackPanel sidebar = new() { Spacing = 4, Margin = new Thickness(10) };
     readonly ContentControl page = new() { Margin = new Thickness(15) };
-    readonly Border overlay = new() { Background = Brush.Parse("#b0000000"), IsVisible = false };
+    readonly Border overlay = new() { Background = Brush.Parse("#c0000000"), IsVisible = false };
+    readonly DockPanel shell = new();
+    IInputElement? returnFocus;
 
     Project? project;
     SettingsPage? settings;
@@ -37,13 +39,12 @@ public class MainWindow : Window
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         Icon = new WindowIcon(Avalonia.Platform.AssetLoader.Open(new Uri("avares://McCentral/Assets/icon.ico")));
 
-        var side = new Border
-        {
-            Width = 240, Background = Brush.Parse("#1e1f22"),
-            Child = new ScrollViewer { Content = sidebar },
-        };
+        var side = new Border { Width = 244, Padding = new Thickness(0), Margin = new Thickness(10, 10, 0, 10), Child = new ScrollViewer { Content = sidebar } };
+        side.Classes.Add("card");
         DockPanel.SetDock(side, Dock.Left);
-        Content = new Panel { Children = { new DockPanel { Children = { side, page } }, overlay } };
+        shell.Children.AddRange([side, page]);
+        Content = new Panel { Children = { shell, overlay } };
+        KeyDown += (_, e) => { if (e.Key == Key.Escape && overlay.IsVisible) { CloseDialog(); e.Handled = true; } };
 
         project = store.Data.Projects.FirstOrDefault(p => !p.Removed);
         Refresh();
@@ -195,14 +196,20 @@ public class MainWindow : Window
 
             foreach (var s in p.Servers.Where(s => !s.Removed))
             {
+                var state = ProcessOf(s).State;
                 var row = new Button
                 {
-                    Content = Kit.Row(8, Kit.Dot(StateColor(ProcessOf(s).State)), Kit.Text(s.Name)),
+                    Content = Kit.Row(8, Kit.Dot(state), Kit.Text(s.Name)),
+                    HorizontalContentAlignment = HorizontalAlignment.Left,
                     HorizontalAlignment = HorizontalAlignment.Stretch,
                     Padding = new Thickness(30, 6, 8, 6),
                 };
                 row.Classes.Add("flat");
-                if (settings is null && showPanels && panels.Any(x => x.Server == s)) row.Classes.Add("selected");
+                var open = settings is null && showPanels && panels.Any(x => x.Server == s);
+                if (open) row.Classes.Add("selected");
+                var label = state switch { ServerState.Running => "encendido", ServerState.Stopped => "apagado", _ => "ocupado" };
+                Kit.Named(row, $"{s.Name}, {label}{(open ? ", abierto" : "")}");
+                ToolTip.SetTip(row, $"{s.Name}: {label}");
                 row.Click += (_, _) => TogglePanel(s);
                 sidebar.Children.Add(row);
             }
@@ -219,6 +226,7 @@ public class MainWindow : Window
     {
         var button = Kit.Button(icon, text, click, "flat");
         button.HorizontalAlignment = HorizontalAlignment.Stretch;
+        button.HorizontalContentAlignment = HorizontalAlignment.Left;
         return button;
     }
 
@@ -278,9 +286,17 @@ public class MainWindow : Window
         actions.Children.Add(Kit.IconButton(Icons.Remove, "Quitar del proyecto", () => RemoveServer(s)));
         actions.Children.Add(Kit.IconButton(Icons.Trash, "Eliminar permanentemente", () => DeleteServer(p, s), "danger"));
 
-        var card = new Border { Child = Kit.Split(Kit.Row(10, Kit.Dot(StateColor(process.State)), name), actions), Cursor = new Cursor(StandardCursorType.Hand) };
+        var open = new Button
+        {
+            Content = Kit.Row(10, Kit.Dot(process.State), name),
+            HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Left,
+            Margin = new Thickness(0, 0, 8, 0),
+        };
+        open.Classes.Add("flat");
+        open.Click += (_, _) => OpenPanel(s);
+        Kit.Named(open, $"Abrir {s.Name}, {Describe(s, process)}");
+        var card = new Border { Child = Kit.Split(open, actions) };
         card.Classes.Add("card");
-        card.PointerReleased += (_, e) => { if (e.InitialPressMouseButton == MouseButton.Left) OpenPanel(s); };
 
         return card;
     }
@@ -289,20 +305,13 @@ public class MainWindow : Window
     {
         var process = ProcessOf(s);
         if (process.State == ServerState.Stopped)
-            return Kit.Row(6, Kit.IconButton(Icons.Play, "Encender", () => _ = process.Start(), "primary"));
+            return Kit.Row(6, Kit.Button(Icons.Play, "Encender", () => _ = process.Start(), "primary"));
 
-        var stop = Kit.IconButton(Icons.Stop, "Apagar", () => _ = process.Stop(), "danger");
+        var stop = Kit.Button(Icons.Stop, "Apagar", () => _ = process.Stop(), "danger");
         var restart = Kit.IconButton(Icons.Restart, "Reiniciar", () => _ = process.Restart());
         stop.IsEnabled = restart.IsEnabled = process.State is ServerState.Starting or ServerState.Running;
         return Kit.Row(6, stop, restart);
     }
-
-    public static string StateColor(ServerState state) => state switch
-    {
-        ServerState.Running => "#3ba55d",
-        ServerState.Stopped => "#6b6e76",
-        _ => "#f0b232",
-    };
 
     public static string Describe(Server s, ServerProcess process)
     {
@@ -322,26 +331,25 @@ public class MainWindow : Window
     /// <summary>One-field dialog; Enter accepts.</summary>
     public void Ask(string title, string placeholder, Action<string> accept)
     {
-        var name = new TextBox { PlaceholderText = placeholder };
+        var name = Kit.Named(new TextBox { PlaceholderText = placeholder }, title);
         void Create()
         {
             if (string.IsNullOrWhiteSpace(name.Text)) return;
-            overlay.IsVisible = false;
+            CloseDialog();
             accept(name.Text.Trim());
         }
         name.KeyDown += (_, e) => { if (e.Key == Key.Enter) Create(); };
-        var buttons = Kit.Row(8, Kit.Button(null, "Cancelar", () => overlay.IsVisible = false), Kit.Button(Icons.Plus, "Crear", Create, "primary"));
+        var buttons = Kit.Row(8, Kit.Button(null, "Cancelar", CloseDialog), Kit.Button(Icons.Plus, "Crear", Create, "primary"));
         buttons.HorizontalAlignment = HorizontalAlignment.Right;
         var form = Kit.Column(12, Kit.Text(title, "title"), name, buttons);
         form.Width = 360;
-        Dialog(form);
-        Dispatcher.UIThread.Post(() => name.Focus(), DispatcherPriority.Background);
+        Dialog(form, name);
     }
 
     void NewServer(Project p) => Dialog(new NewServerForm(store.Data.Presets.Where(x => !x.Removed).ToList(),
         (name, software, version, ram, preset) =>
         {
-            overlay.IsVisible = false;
+            CloseDialog();
             var port = Installer.FreePort(store.Data.Projects.SelectMany(x => x.Servers), software);
             var created = store.AddServer(p, name, software, version, ram);
             created.Port = port;
@@ -351,7 +359,7 @@ public class MainWindow : Window
             OpenPanel(created);
             _ = ProcessOf(created).Start();
         },
-        () => overlay.IsVisible = false));
+        CloseDialog));
 
     void RemoveServer(Server s)
     {
@@ -382,27 +390,40 @@ public class MainWindow : Window
 
     public void Confirm(string text, string action, Action yes)
     {
+        var cancel = Kit.Button(null, "Cancelar", CloseDialog);
         var buttons = Kit.Row(8,
-            Kit.Button(null, "Cancelar", () => overlay.IsVisible = false),
-            Kit.Button(Icons.Trash, action, () => { overlay.IsVisible = false; yes(); }, "danger"));
+            cancel,
+            Kit.Button(Icons.Trash, action, () => { CloseDialog(); yes(); }, "danger"));
         buttons.HorizontalAlignment = HorizontalAlignment.Right;
-        Dialog(Kit.Column(16, new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, Width = 360 }, buttons));
+        Dialog(Kit.Column(16, new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, Width = 360 }, buttons), cancel);
     }
 
     public void Message(string text)
     {
-        var ok = Kit.Button(null, "Entendido", () => overlay.IsVisible = false);
+        var ok = Kit.Button(null, "Entendido", CloseDialog);
         ok.HorizontalAlignment = HorizontalAlignment.Right;
-        Dialog(Kit.Column(16, new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, Width = 360 }, ok));
+        Dialog(Kit.Column(16, new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, Width = 360 }, ok), ok);
     }
 
-    void Dialog(Control content)
+    /// <summary>The window behind is disabled while a dialog is open, so Tab cannot leave it.</summary>
+    void Dialog(Control content, Control? focus = null)
     {
+        if (!overlay.IsVisible) returnFocus = FocusManager?.GetFocusedElement();
+        shell.IsEnabled = false;
+        if (focus is not null) Dispatcher.UIThread.Post(() => focus.Focus(NavigationMethod.Tab), DispatcherPriority.Background);
         var card = new Border { Child = content, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
         card.Classes.Add("card");
         card.Padding = new Thickness(20);
         overlay.Child = card;
         overlay.IsVisible = true;
+    }
+
+    void CloseDialog()
+    {
+        overlay.IsVisible = false;
+        overlay.Child = null;
+        shell.IsEnabled = true;
+        returnFocus?.Focus(NavigationMethod.Tab);
     }
 
     public Button ClaudeButton(string folder)

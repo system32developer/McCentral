@@ -27,6 +27,7 @@ public class SettingsPage : DockPanel
         {
             Button tab = null!;
             tab = Kit.Button(icon, name, () => Show(tab, name, build), "flat");
+            tab.HorizontalContentAlignment = HorizontalAlignment.Left;
             tab.HorizontalAlignment = HorizontalAlignment.Stretch;
             tab.Tag = (name, build);
             tabs.Add(tab);
@@ -68,16 +69,18 @@ public class SettingsPage : DockPanel
     Control General()
     {
         var settings = store.Data.Settings;
-        CheckBox Toggle(string text, bool value, Action<bool> set)
+        Control Toggle(string text, bool value, Action<bool> set)
         {
-            var box = new CheckBox { Content = text, IsChecked = value };
+            var box = new CheckBox { IsChecked = value };
             box.IsCheckedChanged += (_, _) => { set(box.IsChecked == true); store.Save(); };
-            return box;
+            var row = Kit.Setting(text, box, 52);
+            row.MinWidth = 520;
+            return row;
         }
-        return Kit.Column(8,
+        return Kit.Column(10, Kit.Group(
             Toggle("Iniciar al encender la PC", Startup.Enabled, v => Startup.Enabled = v),
             Toggle("Iniciar minimizado en la bandeja", settings.StartMinimized, v => settings.StartMinimized = v),
-            Toggle("Al cerrar la ventana, seguir en la bandeja", settings.CloseToTray, v => settings.CloseToTray = v),
+            Toggle("Al cerrar la ventana, seguir en la bandeja", settings.CloseToTray, v => settings.CloseToTray = v)),
             Kit.Button(Icons.Folder, "Abrir carpeta de datos", () => MainWindow.Explore(store.Root)));
     }
 
@@ -115,13 +118,33 @@ public class SettingsPage : DockPanel
         foreach (var preset in store.Data.Presets.Where(p => !p.Removed))
             list.Children.Add(Card(preset.Name,
                 Kit.Button(Icons.Config, "Editar", () => Edit(preset)),
-                Kit.IconButton(Icons.Remove, "Quitar", () => { preset.Removed = true; store.Save(); Reload(); })));
+                Kit.IconButton(Icons.Trash, "Eliminar", () => window.Confirm($"Se borrará el preset {preset.Name}. No se puede deshacer.", "Eliminar", () =>
+                {
+                    DeletePreset(preset);
+                    Reload();
+                }))));
         return list;
+    }
+
+    void DeletePreset(Preset preset)
+    {
+        var folder = Path.Combine(store.Root, "presets", preset.Folder);
+        try
+        {
+            if (preset.Folder.Length > 0 && Directory.Exists(folder)) Directory.Delete(folder, true);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            window.Message($"No se pudo eliminar, hay archivos en uso: {e.Message}");
+            return;
+        }
+        store.Data.Presets.Remove(preset);
+        store.Save();
     }
 
     void Edit(Preset preset)
     {
-        var name = new TextBox { Text = preset.Name };
+        var name = Kit.Named(new TextBox { Text = preset.Name }, "Nombre");
         var fields = new SetupFields(preset, true);
         var save = Kit.Button(Icons.Save, "Guardar", () =>
         {
@@ -139,7 +162,7 @@ public class SettingsPage : DockPanel
 
     Control Claude()
     {
-        var status = new TextBlock { TextWrapping = Avalonia.Media.TextWrapping.Wrap };
+        var status = Kit.Status();
         Button connect = null!;
         connect = Kit.Button(Icons.Claude, "Conectar con Claude Code", async () =>
         {
@@ -151,12 +174,12 @@ public class SettingsPage : DockPanel
         }, "primary");
         return Kit.Column(8, connect, status,
             Kit.Text("Comando manual", "muted"),
-            new TextBox { Text = $"claude mcp add --scope user mccentral -- \"{Environment.ProcessPath}\" mcp", IsReadOnly = true, MinWidth = 520, TextWrapping = Avalonia.Media.TextWrapping.Wrap });
+            Kit.Named(new TextBox { Text = $"claude mcp add --scope user mccentral -- \"{Environment.ProcessPath}\" mcp", IsReadOnly = true, MinWidth = 520, TextWrapping = Avalonia.Media.TextWrapping.Wrap }, "Comando manual"));
     }
 
     Control Updates()
     {
-        var status = Kit.Text("", "muted");
+        var status = Kit.Status();
         Button check = null!;
         check = Kit.Button(Icons.Update, "Buscar actualizaciones", async () =>
         {
@@ -199,13 +222,7 @@ public class SettingsPage : DockPanel
         }
         foreach (var preset in store.Data.Presets.Where(p => p.Removed).ToList())
             Row($"Preset {preset.Name}", () => { preset.Removed = false; store.Save(); },
-                $"Se borrará el preset {preset.Name}. No se puede deshacer.", () =>
-                {
-                    var folder = Path.Combine(store.Root, "presets", preset.Folder);
-                    if (preset.Folder.Length > 0 && Directory.Exists(folder)) Directory.Delete(folder, true);
-                    store.Data.Presets.Remove(preset);
-                    store.Save();
-                });
+                $"Se borrará el preset {preset.Name}. No se puede deshacer.", () => DeletePreset(preset));
         if (list.Children.Count == 0) list.Children.Add(Kit.Text("No hay nada eliminado", "muted"));
         return list;
     }

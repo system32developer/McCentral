@@ -14,14 +14,14 @@ public class ServerPanel : Border
 
     public Server Server { get; }
 
+    // Styled like any other Border.card.
+    protected override Type StyleKeyOverride => typeof(Border);
+
     public ServerPanel(MainWindow window, Server server)
     {
         this.window = window;
         Server = server;
-        BorderBrush = Brush.Parse("#404249");
-        BorderThickness = new Thickness(1);
-        CornerRadius = new CornerRadius(8);
-        Padding = new Thickness(12);
+        Classes.Add("card");
         Margin = new Thickness(5);
         layout.Children.Add(new Panel());
         layout.Children.Add(new ConsoleView(window.ProcessOf(server)));
@@ -37,7 +37,7 @@ public class ServerPanel : Border
         actions.Children.Add(Kit.IconButton(Icons.Folder, "Abrir archivos", () => MainWindow.Explore(window.Store.ServerDir(Server))));
         actions.Children.Add(window.ClaudeButton(window.Store.ServerDir(Server)));
         actions.Children.Add(Kit.IconButton(Icons.Close, "Cerrar panel", () => window.ClosePanel(this), "flat"));
-        var header = Kit.Split(Kit.Row(8, Kit.Dot(MainWindow.StateColor(process.State)), Kit.Text(Server.Name, "title")), actions);
+        var header = Kit.Split(Kit.Row(8, Kit.Dot(process.State), Kit.Text(Server.Name, "title")), actions);
         var details = Kit.Text(MainWindow.Describe(Server, process), "muted");
         ToolTip.SetTip(details, details.Text);
 
@@ -45,8 +45,8 @@ public class ServerPanel : Border
         var addons = Addons.UsesMods(Server.Software) ? (Icons.Mod, "Mods") : (Icons.Plugin, "Plugins");
         foreach (var (icon, name) in new[] { (Icons.Terminal, "Consola"), (Icons.Users, "Jugadores"), addons, (Icons.Config, "Configuración") })
         {
-            var button = Kit.Button(icon, name, () => ShowTab(name), "flat");
-            if (name == tab) button.Classes.Add("selected");
+            var button = Kit.Button(icon, name, () => ShowTab(name), "tab");
+            if (name == tab) { button.Classes.Add("selected"); Kit.Named(button, $"{name}, seleccionada"); }
             tabs.Children.Add(button);
         }
 

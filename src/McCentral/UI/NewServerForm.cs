@@ -27,7 +27,7 @@ public class NewServerForm : StackPanel
             ItemsSource = presets.Select(p => p.Name).Prepend("Sin preset").ToList() };
         Preset? Chosen() => preset.SelectedIndex > 0 ? presets[preset.SelectedIndex - 1] : null;
         preset.SelectionChanged += (_, _) => { if (Chosen() is { } p) setRam(p.RamMb); };
-        var error = Kit.Text("", "muted");
+        var error = Kit.Status();
         var confirm = Kit.Button(Icons.Play, "Crear y encender", () =>
             create(name.Text!.Trim(), (Software)software.SelectedItem!, ((Choice)version.SelectedItem!).Version.Id, ramMb(), Chosen()), "primary");
 
@@ -72,6 +72,10 @@ public class NewServerForm : StackPanel
 
         var presetRow = Kit.Column(10, Kit.Text("Preset"), preset);
         presetRow.IsVisible = presets.Count > 0;
+        Kit.Named(name, "Nombre");
+        Kit.Named(software, "Software");
+        Kit.Named(version, "Versión");
+        Kit.Named(preset, "Preset");
         var buttons = Kit.Row(8, Kit.Button(null, "Cancelar", cancel), confirm);
         buttons.HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Right;
         Children.AddRange([

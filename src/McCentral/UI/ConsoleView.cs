@@ -25,13 +25,15 @@ public class ConsoleView : DockPanel
         var list = new ListBox
         {
             ItemsSource = lines,
-            Background = Brush.Parse("#1e1f22"),
-            CornerRadius = new CornerRadius(8),
+            Background = Brush.Parse("#111113"),
+            BorderBrush = Brush.Parse("#0C0C0D"),
+            BorderThickness = new Thickness(2),
             ItemTemplate = new FuncDataTemplate<string>((line, _) => Render(line), false),
         };
         list.Classes.Add("console");
+        Kit.Named(list, "Salida de la consola");
 
-        var input = new TextBox { PlaceholderText = "Escribe un comando", FontFamily = Mono };
+        var input = Kit.Named(new TextBox { PlaceholderText = "Escribe un comando", FontFamily = Mono, Margin = new Thickness(0, 0, 8, 0) }, "Comando");
         void Send()
         {
             var command = input.Text?.Trim();
@@ -52,7 +54,7 @@ public class ConsoleView : DockPanel
                 e.Handled = true;
             }
         };
-        var bar = Kit.Split(input, Kit.IconButton(Icons.Send, "Enviar", Send));
+        var bar = Kit.Split(input, Kit.IconButton(Icons.Send, "Enviar", Send, "primary"));
         bar.Margin = new Thickness(0, 8, 0, 0);
         SetDock(bar, Dock.Bottom);
         Children.Add(bar);
