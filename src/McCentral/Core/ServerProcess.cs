@@ -10,6 +10,7 @@ public class ServerProcess(Store store, Server server)
     const int MaxLines = 3000;
     readonly Queue<string> lines = new();
     Process? process;
+    Exposure? exposure;
     readonly HashSet<string> players = new(StringComparer.OrdinalIgnoreCase);
 
     public ServerState State { get; private set; }
@@ -34,6 +35,11 @@ public class ServerProcess(Store store, Server server)
         }
         Line?.Invoke(line);
     }
+
+    Exposure Router => exposure ??= new(store, server, Append);
+
+    /// <summary>Opens or closes the router ports to match the setting and the state.</summary>
+    public Task UpdateExposure() => Router.Set(server.Expose && State == ServerState.Running);
 
     void Set(ServerState state, string status = "")
     {
@@ -70,6 +76,8 @@ public class ServerProcess(Store store, Server server)
             {
                 Append($"Proceso terminado (código {process.ExitCode}).");
                 lock (players) players.Clear();
+                // Waited for, so the ports are closed even when McCentral is quitting.
+                if (exposure is not null) Router.Set(false).Wait(TimeSpan.FromSeconds(5));
                 Set(ServerState.Stopped);
             };
             Set(ServerState.Starting);
@@ -94,6 +102,7 @@ public class ServerProcess(Store store, Server server)
         {
             Set(ServerState.Running);
             ApplyPendingNames();
+            if (server.Expose) _ = UpdateExposure();
         }
         if (Config.PlayerEvent(line) is { } change)
         {

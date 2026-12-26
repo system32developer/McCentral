@@ -397,6 +397,34 @@ public class CoreTests
     }
 
     [Fact]
+    public void The_router_port_service_is_found_and_must_be_on_the_router()
+    {
+        const string xml = "<root><device><serviceList><service><serviceType>urn:schemas-upnp-org:service:WANIPConnection:1</serviceType><controlURL>/ctl</controlURL></service></serviceList></device></root>";
+        Assert.Equal("http://192.168.0.1:5000/ctl", Upnp.PortService(xml, new Uri("http://192.168.0.1:5000/desc.xml"))!.Value.Control.ToString());
+        Assert.Null(Upnp.PortService(xml.Replace("/ctl", "http://example.com/ctl"), new Uri("http://192.168.0.1/desc.xml")));
+    }
+
+    [Theory]
+    [InlineData("8.8.8.8", true)]
+    [InlineData("100.70.1.2", false)]
+    [InlineData("192.168.1.1", false)]
+    [InlineData("172.20.0.1", false)]
+    public void Carrier_nat_addresses_are_not_public(string address, bool expected) =>
+        Assert.Equal(expected, Upnp.IsPublic(System.Net.IPAddress.Parse(address)));
+
+    [Fact]
+    public void Voice_chat_port_is_opened_too_and_offline_servers_are_detected()
+    {
+        var folder = Directory.CreateTempSubdirectory().FullName;
+        Directory.CreateDirectory(Path.Combine(folder, "plugins", "voicechat"));
+        File.WriteAllText(Path.Combine(folder, "plugins", "voicechat", "voicechat-server.properties"), "port=24454\n");
+        File.WriteAllText(Path.Combine(folder, "server.properties"), "online-mode=false\n");
+        Assert.Equal([(25565, "TCP"), (24454, "UDP")], Exposure.Ports(new Server { Port = 25565 }, folder));
+        Assert.True(Exposure.IsOffline(Software.Paper, folder));
+        Directory.Delete(folder, true);
+    }
+
+    [Fact]
     public void Ansi_and_section_codes_become_colored_spans()
     {
         var spans = Ansi.Parse("a \u001b[31mred\u001b[0m §agreen§r end \u001b[38;2;1;2;3mrgb");

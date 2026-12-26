@@ -15,12 +15,14 @@ public class ServerConfigView : ScrollViewer
         var process = window.ProcessOf(server);
         var port = new TextBox { Text = server.Port.ToString(), MaxLength = 5 };
         var autoStart = new CheckBox { IsChecked = server.AutoStart };
+        var expose = new CheckBox { IsChecked = server.Expose };
         var saved = Kit.Status();
         var version = new ComboBox { ItemsSource = new[] { server.Version }, SelectedItem = server.Version, MaxDropDownHeight = 320, HorizontalAlignment = HorizontalAlignment.Stretch };
         Button change = null!;
         var versionRow = Kit.Named(new DockPanel(), "Versión");
         var fields = new SetupFields(Setups.Read(store, server), server.Software != Software.Velocity,
-            Kit.Setting("Versión", versionRow), Kit.Setting("Puerto", port), Kit.Setting("Encender al abrir McCentral", autoStart, 52));
+            Kit.Setting("Versión", versionRow), Kit.Setting("Puerto", port), Kit.Setting("Encender al abrir McCentral", autoStart, 52),
+            Kit.Setting("Abrir al exterior", expose, 52));
 
         var save = Kit.Button(Icons.Save, "Guardar", () =>
         {
@@ -32,9 +34,11 @@ public class ServerConfigView : ScrollViewer
             var other = store.Data.Projects.SelectMany(p => p.Servers).FirstOrDefault(s => s != server && !s.Removed && s.Port == chosen);
             server.Port = chosen;
             server.AutoStart = autoStart.IsChecked == true;
+            server.Expose = expose.IsChecked == true;
             try { Setups.Apply(store, server, fields.Value(), process); }
             catch (IOException e) { window.Message($"No se pudo guardar: {e.Message}"); return; }
             saved.Text = process.State == ServerState.Stopped ? "Guardado" : "Guardado. Reinicia el servidor para aplicarlo.";
+            _ = process.UpdateExposure();
             if (other is not null) window.Message($"Ojo: {other.Name} también usa el puerto {chosen}. No podrán estar encendidos a la vez.");
         }, "primary");
 

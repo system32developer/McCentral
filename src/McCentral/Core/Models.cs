@@ -21,6 +21,8 @@ public class Server
     public List<Addon> Addons { get; set; } = [];
     public string WatchPath { get; set; } = "";
     public bool WatchRestart { get; set; }
+    /// <summary>Open the ports on the router while running.</summary>
+    public bool Expose { get; set; }
 }
 
 /// <summary>Where an installed jar came from, to offer updates.</summary>
