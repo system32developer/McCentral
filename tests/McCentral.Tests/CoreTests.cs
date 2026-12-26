@@ -234,6 +234,7 @@ public class CoreTests
         Assert.Contains("[\"categories:neoforge\"],[\"versions:1.21.1\"],[\"project_type:mod\"]", url);
         Assert.DoesNotContain("paper", url);
         Assert.DoesNotContain("versions:", Uri.UnescapeDataString(Addons.SearchUrl(Software.Velocity, "3.4.0", "")));
+        Assert.DoesNotContain("versions:", Uri.UnescapeDataString(Addons.SearchUrl(Software.Paper, "26.4.1", "skins")));
     }
 
     [Theory]
@@ -312,6 +313,33 @@ public class CoreTests
         setup.Ops = [];
         Setups.Apply(store, server, setup, null);
         Assert.Equal("bye", Setups.Read(store, server).Properties["motd"]);
+    }
+
+    [Theory]
+    [InlineData(Software.Paper, "26.4.1", "26.4.1,26.4")]
+    [InlineData(Software.Paper, "1.21.8", "1.21.8")]
+    [InlineData(Software.Fabric, "26.4.1", "26.4.1")]
+    public void A_hotfix_server_accepts_plugins_of_its_drop(Software software, string version, string expected) =>
+        Assert.Equal(expected, string.Join(',', Addons.GameVersions(software, version)));
+
+    [Fact]
+    public void A_legacy_upload_is_not_picked_for_a_new_server()
+    {
+        using var doc = System.Text.Json.JsonDocument.Parse(
+            """[{"id":"legacy","game_versions":["1.8"]},{"id":"modern","game_versions":["26.2","26.3"]},{"id":"older","game_versions":["26.2"]}]""");
+        Assert.Equal("modern", Addons.NewestGameFirst(doc.RootElement.EnumerateArray()).First().GetProperty("id").GetString());
+    }
+
+    [Fact]
+    public async Task Smoke_plugin_without_a_declared_version_installs()
+    {
+        if (Environment.GetEnvironmentVariable("MCC_APIS") is null) return;
+        var store = NewStore();
+        var server = store.AddServer(store.AddProject("p"), "a", Software.Paper, "26.4.1", 2048);
+        var hit = (await Addons.Search(AddonSource.Modrinth, server, "skinsrestorer")).First(h => h.Title == "SkinsRestorer");
+        Assert.True(hit.Declared);
+        await Addons.Install(store, server, AddonSource.Modrinth, hit.Id);
+        Assert.Single(Addons.Installed(store, server));
     }
 
     [Fact]

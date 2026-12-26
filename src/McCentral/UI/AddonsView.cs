@@ -227,6 +227,7 @@ public class AddonsView : DockPanel
         var description = new TextBlock { Text = hit.Description, TextWrapping = TextWrapping.Wrap, MaxLines = 2 };
         description.Classes.Add("muted");
         var text = Kit.Column(2, Kit.Text(hit.Title), description, Kit.Text($"{hit.Downloads:N0} descargas", "muted"));
+        if (!hit.Declared) text.Children.Add(new TextBlock { Text = $"No declara {server.Version}", Foreground = Brush.Parse("#f0b232") });
 
         var actions = Kit.Row(6, Kit.IconButton(Icons.Link, "Ver página", () => Open(hit.PageUrl)));
         if (hit.Downloadable)

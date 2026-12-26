@@ -5,7 +5,7 @@ namespace McCentral.Core;
 
 public enum AddonSource { Modrinth, Spigot, Manual, GitHub, BuiltByBit }
 
-public record Hit(AddonSource Source, string Id, string Title, string Description, long Downloads, string? IconUrl, string PageUrl, bool Downloadable);
+public record Hit(AddonSource Source, string Id, string Title, string Description, long Downloads, string? IconUrl, string PageUrl, bool Downloadable, bool Declared = true);
 
 public record RemoteFile(string Url, string FileName, string VersionId, string? Sha1, List<string> Dependencies);
 
@@ -26,15 +26,24 @@ public static class Addons
         _ => ["neoforge"],
     };
 
+    /// <summary>
+    /// Versions a jar may declare and still count for this server. A plugin built for 26.4 also covers its
+    /// hotfix 26.4.1 (year-based numbering only: 1.21.8 is not 1.21). Mods stay on the exact version.
+    /// </summary>
+    public static string[] GameVersions(Software software, string version) =>
+        !UsesMods(software) && version.Split('.') is [var year, var drop, _] && int.TryParse(year, out var y) && y >= 25
+            ? [version, $"{year}.{drop}"]
+            : [version];
+
     static string Json(IEnumerable<string> values) => "[" + string.Join(",", values.Select(v => $"\"{v}\"")) + "]";
 
     public static string SearchUrl(Software software, string version, string query)
     {
         List<string> facets = [Json(Loaders(software).Select(l => $"categories:{l}"))];
-        // Proxy plugins are not tied to a game version.
-        if (software != Software.Velocity) facets.Add(Json([$"versions:{version}"]));
+        // Mods only load on their exact version. Plugins usually keep working on newer ones, so they are not hidden.
         if (UsesMods(software))
         {
+            facets.Add(Json([$"versions:{version}"]));
             facets.Add(Json(["project_type:mod"]));
             facets.Add(Json(["server_side:required", "server_side:optional"]));
         }
@@ -48,7 +57,8 @@ public static class Addons
             var json = await Downloads.Json(SearchUrl(server.Software, server.Version, query));
             return json.GetProperty("hits").EnumerateArray().Select(h => new Hit(source,
                 Text(h, "project_id"), Text(h, "title"), Text(h, "description"), h.GetProperty("downloads").GetInt64(),
-                Text(h, "icon_url"), $"https://modrinth.com/project/{Text(h, "slug")}", true)).ToList();
+                Text(h, "icon_url"), $"https://modrinth.com/project/{Text(h, "slug")}", true,
+                server.Software == Software.Velocity || h.GetProperty("versions").EnumerateArray().Any(v => GameVersions(server.Software, server.Version).Contains(v.GetString())))).ToList();
         }
 
         var path = query.Length == 0 ? "resources" : $"search/resources/{Uri.EscapeDataString(query)}";
@@ -82,8 +92,10 @@ public static class Addons
         }
 
         var url = $"{Modrinth}/project/{id}/version?loaders={Uri.EscapeDataString(Json(Loaders(server.Software)))}";
-        if (server.Software != Software.Velocity) url += $"&game_versions={Uri.EscapeDataString(Json([server.Version]))}";
+        if (server.Software != Software.Velocity) url += $"&game_versions={Uri.EscapeDataString(Json(GameVersions(server.Software, server.Version)))}";
         var versions = (await Downloads.Json(url)).EnumerateArray().ToList();
+        if (versions.Count == 0 && server.Software == Software.Paper)
+            versions = NewestGameFirst((await Downloads.Json(url.Split("&game_versions=")[0])).EnumerateArray()).ToList();
         if (versions.Count == 0) throw new InvalidOperationException($"No hay una versión para {server.Software} {server.Version}.");
         var best = versions.FirstOrDefault(v => Text(v, "version_type") == "release");
         if (best.ValueKind == JsonValueKind.Undefined) best = versions[0];
@@ -96,6 +108,13 @@ public static class Addons
             .Select(d => Text(d, "project_id")).ToList();
         return new RemoteFile(Text(file, "url"), Text(file, "filename"), Text(best, "id"), Text(file.GetProperty("hashes"), "sha1"), dependencies);
     }
+
+    /// <summary>
+    /// Orders by the newest game version each file declares: the latest upload can be a build for 1.8 only.
+    /// </summary>
+    public static IEnumerable<JsonElement> NewestGameFirst(IEnumerable<JsonElement> versions) => versions.OrderByDescending(
+        v => v.GetProperty("game_versions").EnumerateArray().Select(g => g.GetString()!).Max(Catalog.VersionOrder) ?? "",
+        Catalog.VersionOrder);
 
     /// <summary>Installs a project and, on Modrinth, the dependencies it requires.</summary>
     public static async Task Install(Store store, Server server, AddonSource source, string id)
