@@ -17,9 +17,14 @@ public class App : Application
         base.OnFrameworkInitializationCompleted();
         if (ApplicationLifetime is not IClassicDesktopStyleApplicationLifetime desktop) return;
 
+        // Opened by the Claude connector: stay in the tray and do not update mid-request.
+        var background = desktop.Args?.Contains("--background") == true;
         var splash = new SplashWindow();
-        splash.Show();
-        await splash.Update(); // Restarts the app when there is a new release.
+        if (!background)
+        {
+            splash.Show();
+            await splash.Update(); // Restarts the app when there is a new release.
+        }
 
         MainWindow window;
         try { window = new MainWindow(); }
@@ -29,10 +34,13 @@ public class App : Application
             return;
         }
         desktop.MainWindow = window;
-        var hidden = desktop.Args?.Contains("--startup") == true && window.Store.Data.Settings.StartMinimized;
+        var hidden = background || desktop.Args?.Contains("--startup") == true && window.Store.Data.Settings.StartMinimized;
         if (!hidden) window.Show();
         splash.Close();
         window.StartAutoServers();
+        new DevWatcher(window).Start();
+        var api = new Api(window);
+        _ = Core.Mcp.Serve((tool, args) => Dispatcher.UIThread.InvokeAsync(() => api.Handle(tool, args)));
 
         void Show()
         {

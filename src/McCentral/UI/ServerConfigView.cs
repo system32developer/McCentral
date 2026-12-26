@@ -49,10 +49,29 @@ public class ServerConfigView : ScrollViewer
             });
         });
 
+        var watch = new TextBox { Text = server.WatchPath, PlaceholderText = @"C:\proyecto\build\libs\*.jar" };
+        var watchRestart = new CheckBox { Content = "Reiniciar al detectar un .jar nuevo", IsChecked = server.WatchRestart };
+        void SaveWatch()
+        {
+            server.WatchPath = watch.Text?.Trim() ?? "";
+            server.WatchRestart = watchRestart.IsChecked == true;
+            store.Save();
+        }
+        watch.LostFocus += (_, _) => SaveWatch();
+        watchRestart.IsCheckedChanged += (_, _) => SaveWatch();
+
+        var editors = Kit.Row(8);
+        foreach (var (label, command) in new[] { ("IntelliJ IDEA", DevTools.OnPath("idea.cmd", "idea64.exe")), ("VS Code", DevTools.OnPath("code.cmd", "code.exe")) })
+            if (command is not null)
+                editors.Children.Add(Kit.Button(Icons.Link, $"Abrir en {label}", () => System.Diagnostics.Process.Start(
+                    new System.Diagnostics.ProcessStartInfo(command, [store.ServerDir(server)]) { UseShellExecute = false, CreateNoWindow = true })));
+
         var column = Kit.Column(8,
             Kit.Text("Versión"), Kit.Row(8, version, change),
             Kit.Text("Puerto"), port, fields, autoStart,
-            Kit.Row(8, save, preset), saved);
+            Kit.Row(8, save, preset), saved,
+            Kit.Text("Desarrollo", "title"),
+            Kit.Text("Copiar el .jar cada vez que se compile"), watch, watchRestart, editors);
         column.MaxWidth = 520;
         column.HorizontalAlignment = HorizontalAlignment.Left;
         column.Margin = new Thickness(0, 0, 16, 16);

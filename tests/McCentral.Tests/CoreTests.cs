@@ -268,6 +268,33 @@ public class CoreTests
     }
 
     [Fact]
+    public async Task Connector_speaks_mcp_and_offers_no_delete()
+    {
+        Task<(bool, string)> Call(string tool, System.Text.Json.Nodes.JsonObject args) => Task.FromResult((tool == "list_servers", $"ran {tool}"));
+
+        var init = await Mcp.Handle("""{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18"}}""", Call);
+        Assert.Contains("\"serverInfo\"", init);
+        Assert.Null(await Mcp.Handle("""{"jsonrpc":"2.0","method":"notifications/initialized"}""", Call));
+        var tools = await Mcp.Handle("""{"jsonrpc":"2.0","id":2,"method":"tools/list"}""", Call);
+        Assert.Contains("install_jar", tools);
+        Assert.DoesNotContain("delete", tools);
+        var ok = await Mcp.Handle("""{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"list_servers","arguments":{}}}""", Call);
+        Assert.Contains("\"isError\":false", ok);
+        var failed = await Mcp.Handle("""{"jsonrpc":"2.0","id":"x","method":"tools/call","params":{"name":"other"}}""", Call);
+        Assert.Contains("\"isError\":true", failed);
+    }
+
+    [Fact]
+    public void Newest_build_jar_skips_sources()
+    {
+        var dir = Directory.CreateTempSubdirectory("libs").FullName;
+        File.WriteAllText(Path.Combine(dir, "a-1.0.jar"), "x");
+        File.WriteAllText(Path.Combine(dir, "a-1.0-sources.jar"), "x");
+        File.SetLastWriteTimeUtc(Path.Combine(dir, "a-1.0.jar"), DateTime.UtcNow.AddMinutes(-5));
+        Assert.Equal("a-1.0.jar", DevTools.NewestJar(Path.Combine(dir, "*.jar"))!.Name);
+    }
+
+    [Fact]
     public void Ansi_and_section_codes_become_colored_spans()
     {
         var spans = Ansi.Parse("a \u001b[31mred\u001b[0m §agreen§r end \u001b[38;2;1;2;3mrgb");

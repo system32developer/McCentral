@@ -19,6 +19,8 @@ public class Server
     public List<string> PendingOps { get; set; } = [];
     public List<string> PendingWhitelist { get; set; } = [];
     public List<Addon> Addons { get; set; } = [];
+    public string WatchPath { get; set; } = "";
+    public bool WatchRestart { get; set; }
 }
 
 /// <summary>Where an installed jar came from, to offer updates.</summary>

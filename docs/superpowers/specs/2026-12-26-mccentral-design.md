@@ -89,6 +89,9 @@ Al abrir un servidor hay pestañas con icono: Consola, Jugadores, Plugins (Mods 
 ## Pruebas
 Proyecto de pruebas para: elección de versión de Java, parseo de ANSI, lectura de jugadores del log, edición de `server.properties` y `velocity.toml`, borrado. Antes de cada release, instalar el `Setup.exe` y arrancar un servidor real.
 
+## Cambios sobre este diseño
+- BuiltByBit: la descarga por API exige OAuth2; se descarga desde el navegador y McCentral recoge el .jar. Por eso no hay sección de tokens.
+
 ## Entregas
 1. Instalador, arranque con actualizador, proyectos, Paper/Fabric/NeoForge/Velocity, Java automático, consola.
 2. Configuración, jugadores, presets, red Velocity, ajustes y bandeja.

@@ -20,6 +20,9 @@ public class ServerProcess(Store store, Server server)
     public string[] Players() { lock (players) return players.Order().ToArray(); }
     public string[] History() { lock (lines) return lines.ToArray(); }
 
+    /// <summary>A McCentral message shown in the console.</summary>
+    public void Note(string text) => Append(text);
+
     void Append(string line)
     {
         lock (lines)

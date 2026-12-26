@@ -12,6 +12,8 @@ static class Program
     {
         VelopackApp.Build().Run();
 
+        if (args is ["mcp"]) { Core.Mcp.Run().GetAwaiter().GetResult(); return; }
+
         // A second launch only brings the running window back; two instances would overwrite data.json.
         // One instance per data folder; kernel object names cannot contain backslashes.
         var key = "McCentral.Show:" + Core.Store.DefaultRoot.Replace('\\', '/').ToLowerInvariant();

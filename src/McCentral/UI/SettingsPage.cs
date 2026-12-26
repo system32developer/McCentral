@@ -22,7 +22,7 @@ public class SettingsPage : DockPanel
         foreach (var (icon, name, build) in new (string, string, Func<Control>)[]
         {
             (Icons.Settings, "General", General), (Icons.Java, "Java", JavaSection), (Icons.Preset, "Presets", Presets),
-            (Icons.Update, "Actualizaciones", Updates), (Icons.Trash, "Eliminados", Removed),
+            (Icons.Claude, "Claude", Claude), (Icons.Update, "Actualizaciones", Updates), (Icons.Trash, "Eliminados", Removed),
         })
         {
             Button tab = null!;
@@ -135,6 +135,23 @@ public class SettingsPage : DockPanel
         column.MaxWidth = 520;
         column.HorizontalAlignment = HorizontalAlignment.Left;
         body.Content = new ScrollViewer { Content = column };
+    }
+
+    Control Claude()
+    {
+        var status = new TextBlock { TextWrapping = Avalonia.Media.TextWrapping.Wrap };
+        Button connect = null!;
+        connect = Kit.Button(Icons.Claude, "Conectar con Claude Code", async () =>
+        {
+            connect.IsEnabled = false;
+            status.Text = "Conectando...";
+            try { status.Text = await Mcp.Register(); }
+            catch (Exception e) { status.Text = e.Message; }
+            connect.IsEnabled = true;
+        }, "primary");
+        return Kit.Column(8, connect, status,
+            Kit.Text("Comando manual", "muted"),
+            new TextBox { Text = $"claude mcp add --scope user mccentral -- \"{Environment.ProcessPath}\" mcp", IsReadOnly = true, MinWidth = 520, TextWrapping = Avalonia.Media.TextWrapping.Wrap });
     }
 
     Control Updates()
